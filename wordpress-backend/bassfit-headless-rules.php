@@ -58,6 +58,11 @@ class Bassfit_Headless_Engine {
         add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_media_uploader' ) );
         add_action( 'admin_head', array( $this, 'clean_up_product_admin_screen' ) );
 
+        // 6. Normalización y Optimización Automática de Imágenes al Subir (Sin recortes ni errores de tamaño/formato)
+        add_filter( 'upload_mimes', array( $this, 'allow_all_web_image_mimes' ) );
+        add_filter( 'big_image_size_threshold', '__return_false' );
+        add_filter( 'wp_handle_upload', array( $this, 'auto_normalize_uploaded_image' ) );
+
         // 6. Formato Evergreen en Blog ("Noticias / Comunidad / Tribu") y Blindaje OWASP XML-RPC
         add_action( 'init', array( $this, 'disable_comments_globally' ) );
         add_filter( 'comments_open', '__return_false', 20, 2 );
@@ -1394,6 +1399,61 @@ class Bassfit_Headless_Engine {
             $response->data['comment_status'] = 'closed';
         }
         return $response;
+    }
+
+    /**
+     * Permite subir cualquier formato web moderno (WebP, PNG, JPG, GIF, AVIF) sin errores de permisos.
+     */
+    public function allow_all_web_image_mimes( $mimes ) {
+        $mimes['webp'] = 'image/webp';
+        $mimes['avif'] = 'image/avif';
+        return $mimes;
+    }
+
+    /**
+     * Ajusta automáticamente tamaño, peso y rotación EXIF de cualquier foto subida en WordPress
+     * manteniendo 100% la proporción original (sin recortes).
+     */
+    public function auto_normalize_uploaded_image( $upload ) {
+        if ( empty( $upload['file'] ) || empty( $upload['type'] ) ) {
+            return $upload;
+        }
+        if ( strpos( $upload['type'], 'image/' ) !== 0 || strpos( $upload['type'], 'svg' ) !== false ) {
+            return $upload;
+        }
+
+        $file_path = $upload['file'];
+        if ( ! file_exists( $file_path ) ) {
+            return $upload;
+        }
+
+        $editor = wp_get_image_editor( $file_path );
+        if ( is_wp_error( $editor ) ) {
+            return $upload;
+        }
+
+        // Endereza fotos verticales tomadas desde celular (iPhone/Android) según su metadato EXIF
+        if ( method_exists( $editor, 'maybe_exif_rotate' ) ) {
+            $editor->maybe_exif_rotate();
+        }
+
+        $size = $editor->get_size();
+        $max_dim = 1400;
+        if ( is_array( $size ) && ( (int) $size['width'] > $max_dim || (int) $size['height'] > $max_dim ) ) {
+            // crop = false asegura que NUNCA se recorte la imagen
+            $editor->resize( $max_dim, $max_dim, false );
+        }
+
+        $editor->set_quality( 85 );
+        $saved = $editor->save( $file_path );
+        if ( ! is_wp_error( $saved ) && ! empty( $saved['path'] ) ) {
+            $upload['file'] = $saved['path'];
+            if ( ! empty( $saved['mime-type'] ) ) {
+                $upload['type'] = $saved['mime-type'];
+            }
+        }
+
+        return $upload;
     }
 }
 

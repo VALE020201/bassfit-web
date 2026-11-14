@@ -5115,7 +5115,7 @@ function App() {
       target.src = "images/products/barras-8en1-multifuncional-1.jpg";
     }
   },
-  className: "w-full h-full object-contain scale-105 group-hover:scale-115 transition-transform duration-300"
+  className: "w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
 }), /*#__PURE__*/React.createElement("span", {
   className: "absolute top-2 left-2 bg-orange-50 text-[#FF5500] border border-orange-200 text-[9px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider"
 }, product.categoryLabel.split("&")[0].trim())), /*#__PURE__*/React.createElement("div", {
@@ -5265,7 +5265,7 @@ function App() {
   decoding: "async",
     src: resolveImg(rec.images[0]),
     alt: rec.name,
-    className: "w-full h-full object-contain scale-105 group-hover:scale-115 transition duration-300"
+    className: "w-full h-full object-contain group-hover:scale-105 transition duration-300"
   })), /*#__PURE__*/React.createElement("div", {
     className: "flex-1 min-w-0"
   }, /*#__PURE__*/React.createElement("h4", {
@@ -5303,7 +5303,7 @@ function App() {
   decoding: "async",
       src: resolveImg(activeImgSrc),
       alt: product.name,
-      className: `w-full h-full object-contain scale-105 group-hover:scale-115 transition duration-300 ${isOutOfStock ? 'grayscale-50' : ''}`
+      className: `w-full h-full object-contain group-hover:scale-105 transition duration-300 ${isOutOfStock ? 'grayscale-50' : ''}`
     }), isOutOfStock ? /*#__PURE__*/React.createElement("span", {
       className: "absolute top-3 left-3 bg-red-600 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full z-10 shadow-sm uppercase tracking-wider"
     }, "🔴 Agotado") : isLowStock ? /*#__PURE__*/React.createElement("span", {
@@ -5509,8 +5509,15 @@ function App() {
   loading: "lazy",
   decoding: "async",
     src: resolveImg(tut.image),
+    alt: "",
+    "aria-hidden": "true",
+    className: "absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-45 pointer-events-none"
+  }), /*#__PURE__*/React.createElement("img", {
+  loading: "lazy",
+  decoding: "async",
+    src: resolveImg(tut.image),
     alt: tut.title,
-    className: "w-full h-full object-cover group-hover:scale-105 transition duration-500 opacity-90"
+    className: "relative z-0 w-full h-full object-contain group-hover:scale-105 transition duration-500"
   }), /*#__PURE__*/React.createElement("div", {
     className: "absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20"
   }), /*#__PURE__*/React.createElement("div", {
@@ -5629,8 +5636,15 @@ function App() {
   loading: "lazy",
   decoding: "async",
       src: resolveImg(evt.image),
+      alt: "",
+      "aria-hidden": "true",
+      className: "absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-45 pointer-events-none"
+    }), /*#__PURE__*/React.createElement("img", {
+  loading: "lazy",
+  decoding: "async",
+      src: resolveImg(evt.image),
       alt: evt.title,
-      className: "w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90"
+      className: "relative z-0 w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
     }), /*#__PURE__*/React.createElement("div", {
       className: "absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20"
     }), /*#__PURE__*/React.createElement("div", {
@@ -5982,7 +5996,7 @@ function App() {
   decoding: "async",
     src: resolveImg(rec.images[0]),
     alt: rec.name,
-    className: "w-full h-full object-contain scale-105 group-hover:scale-115 transition duration-300"
+    className: "w-full h-full object-contain group-hover:scale-105 transition duration-300"
   })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
     className: "text-[9px] font-bold text-[#FF5500] uppercase tracking-wider block"
   }, rec.categoryLabel), /*#__PURE__*/React.createElement("h5", {
@@ -6262,8 +6276,15 @@ function App() {
   loading: "lazy",
   decoding: "async",
     src: resolveImg(selectedEvent.image),
+    alt: "",
+    "aria-hidden": "true",
+    className: "absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-45 pointer-events-none"
+  }), /*#__PURE__*/React.createElement("img", {
+  loading: "lazy",
+  decoding: "async",
+    src: resolveImg(selectedEvent.image),
     alt: selectedEvent.title,
-    className: "w-full h-full object-cover opacity-90"
+    className: "relative z-0 w-full h-full object-contain"
   }), /*#__PURE__*/React.createElement("div", {
     className: "absolute bottom-2.5 left-2.5 bg-black/60 backdrop-blur-xs text-white text-[10px] font-bold px-2.5 py-1 rounded-full"
   }, "🎟️ ", selectedEvent.price || "Gratuito", " • 👥 Cupos: ", selectedEvent.spotsLeft ?? "Libre")), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
@@ -6373,8 +6394,15 @@ function App() {
   loading: "lazy",
   decoding: "async",
     src: resolveImg(selectedTutorial.image),
+    alt: "",
+    "aria-hidden": "true",
+    className: "absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-45 pointer-events-none"
+  }), /*#__PURE__*/React.createElement("img", {
+  loading: "lazy",
+  decoding: "async",
+    src: resolveImg(selectedTutorial.image),
     alt: selectedTutorial.title,
-    className: "w-full h-64 sm:h-72 object-cover opacity-90"
+    className: "relative z-0 w-full h-64 sm:h-72 object-contain"
   }), /*#__PURE__*/React.createElement("div", {
     className: "absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 flex flex-col justify-between p-5"
   }, /*#__PURE__*/React.createElement("div", {
