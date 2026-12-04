@@ -2574,6 +2574,21 @@ function App() {
     } catch(e) {}
     return null;
   });
+  const [cookieConsent, setCookieConsent] = useState(() => {
+    try { return localStorage.getItem("bassfit_cookie_consent") || null; } catch(e) { return null; }
+  });
+  const handleCookieConsent = choice => {
+    try { localStorage.setItem("bassfit_cookie_consent", choice); } catch(e) {}
+    setCookieConsent(choice);
+    try {
+      if (typeof window.gtag === "function") {
+        window.gtag("consent", "update", choice === "accepted"
+          ? { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" }
+          : { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" }
+        );
+      }
+    } catch(e) {}
+  };
   const [isLibroOpen, setIsLibroOpen] = useState(() => {
     try {
       const p = new URLSearchParams(window.location.search);
@@ -7133,6 +7148,28 @@ function App() {
     className: "w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-xs transition cursor-pointer text-center mt-2 shadow-xs"
   }, "✕ Cerrar tutorial")))), renderLegalModal(legalModalTab, setLegalModalTab, setIsLibroOpen),
     renderLibroModal(isLibroOpen, setIsLibroOpen, libroForm, setLibroForm, libroSubmitted, setLibroSubmitted),
+    introPhase === "done" && !cookieConsent && /*#__PURE__*/React.createElement("div", {
+      role: "dialog",
+      "aria-label": "Aviso de cookies",
+      className: "fixed bottom-20 sm:bottom-6 left-3 sm:left-6 z-40 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl shadow-2xl p-4 animate-fade-in",
+      style: { width: "min(400px, calc(100vw - 92px))" }
+    }, /*#__PURE__*/React.createElement("p", {
+      className: "text-xs text-slate-600 leading-relaxed"
+    }, "Usamos cookies esenciales para el funcionamiento de la tienda y mejorar tu experiencia. ", /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => setLegalModalTab("cookies"),
+      className: "text-[#FF5500] font-bold underline cursor-pointer"
+    }, "Política de cookies")), /*#__PURE__*/React.createElement("div", {
+      className: "flex items-center gap-2 mt-3"
+    }, /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => handleCookieConsent("accepted"),
+      className: "flex-1 bg-[#FF5500] hover:bg-[#e04a00] text-white text-xs font-black py-2 px-3 rounded-xl transition cursor-pointer"
+    }, "Aceptar"), /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      onClick: () => handleCookieConsent("essential"),
+      className: "bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold py-2 px-3 rounded-xl transition cursor-pointer"
+    }, "Solo esenciales"))),
     /*#__PURE__*/React.createElement("footer", {
     className: "bg-[#0F172A] text-slate-400 text-xs border-t border-slate-800 py-8 pb-24 sm:pb-8"
   }, /*#__PURE__*/React.createElement("div", {
