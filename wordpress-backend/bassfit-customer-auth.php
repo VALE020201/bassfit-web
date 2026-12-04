@@ -150,17 +150,58 @@ class Bassfit_Customer_Auth {
      * ENFRENTAMIENTO A FUERZA BRUTA Y RATE LIMITING
      * ========================================================================= */
 
-    private static function get_client_ip() {
-        $ip = '127.0.0.1';
-        if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
-            $ip = sanitize_text_field( $_SERVER['HTTP_CF_CONNECTING_IP'] );
-        } elseif ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-            $parts = explode( ',', $_SERVER['HTTP_X_FORWARDED_FOR'] );
-            $ip = trim( $parts[0] );
-        } elseif ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
-            $ip = sanitize_text_field( $_SERVER['REMOTE_ADDR'] );
+    private static function is_privileged_user( $user ) {
+        if ( ! $user instanceof WP_User ) {
+            return false;
         }
-        return preg_replace( '/[^0-9a-fA-F:\.]/', '', $ip );
+        return user_can( $user, 'manage_options' )
+            || user_can( $user, 'manage_woocommerce' )
+            || user_can( $user, 'edit_others_posts' );
+    }
+
+    private static function generate_otp_code() {
+        try {
+            return (string) random_int( 100000, 999999 );
+        } catch ( \Throwable $e ) {
+            return (string) wp_rand( 100000, 999999 );
+        }
+    }
+
+    private static function check_otp_verify_rate_limit( $scope, $identifier ) {
+        $ip = self::get_client_ip();
+        $norm = strtolower( trim( (string) $identifier ) );
+        $key_id = 'bf_otp_id_' . md5( $scope . '|' . $norm );
+        $key_ip = 'bf_otp_ip_' . md5( $scope . '|' . $ip );
+        return ( (int) get_transient( $key_id ) >= self::MAX_LOGIN_ATTEMPTS )
+            || ( (int) get_transient( $key_ip ) >= ( self::MAX_LOGIN_ATTEMPTS * 2 ) );
+    }
+
+    private static function record_failed_otp_verify( $scope, $identifier ) {
+        $ip = self::get_client_ip();
+        $norm = strtolower( trim( (string) $identifier ) );
+        $key_id = 'bf_otp_id_' . md5( $scope . '|' . $norm );
+        $key_ip = 'bf_otp_ip_' . md5( $scope . '|' . $ip );
+        $c_id = (int) get_transient( $key_id ) + 1;
+        $c_ip = (int) get_transient( $key_ip ) + 1;
+        $ttl = self::LOGIN_LOCKOUT_MINS * MINUTE_IN_SECONDS;
+        set_transient( $key_id, $c_id, $ttl );
+        set_transient( $key_ip, $c_ip, $ttl );
+        return $c_id;
+    }
+
+    private static function clear_failed_otp_verify( $scope, $identifier ) {
+        $ip = self::get_client_ip();
+        $norm = strtolower( trim( (string) $identifier ) );
+        delete_transient( 'bf_otp_id_' . md5( $scope . '|' . $norm ) );
+        delete_transient( 'bf_otp_ip_' . md5( $scope . '|' . $ip ) );
+    }
+
+    private static function get_client_ip() {
+        $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '0.0.0.0';
+        if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+            return '0.0.0.0';
+        }
+        return $ip;
     }
 
     private static function check_login_rate_limit( $email ) {
@@ -332,12 +373,17 @@ class Bassfit_Customer_Auth {
         $uri = isset( $_SERVER['REQUEST_URI'] ) ? strtok( $_SERVER['REQUEST_URI'], '?' ) : '';
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-        // Manejar preflight CORS si es necesario
-        if ( 'OPTIONS' === $method && ( strpos( $uri, '/api/auth/' ) === 0 || strpos( $uri, '/api/customer/' ) === 0 ) ) {
-            status_header( 200 );
-            header( 'Access-Control-Allow-Origin: *' );
+        // Manejar preflight CORS restringido a orígenes oficiales
+        $allowed_origins = array( 'https://bassfitperu.com', 'https://www.bassfitperu.com' );
+        $req_origin = isset( $_SERVER['HTTP_ORIGIN'] ) ? rtrim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_ORIGIN'] ) ), '/' ) : '';
+        if ( '' !== $req_origin && in_array( $req_origin, $allowed_origins, true ) && ( strpos( $uri, '/api/auth/' ) === 0 || strpos( $uri, '/api/customer/' ) === 0 ) ) {
+            header( 'Access-Control-Allow-Origin: ' . $req_origin );
+            header( 'Vary: Origin' );
             header( 'Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS' );
             header( 'Access-Control-Allow-Headers: Authorization, Content-Type' );
+        }
+        if ( 'OPTIONS' === $method && ( strpos( $uri, '/api/auth/' ) === 0 || strpos( $uri, '/api/customer/' ) === 0 ) ) {
+            status_header( 200 );
             exit;
         }
 
@@ -507,7 +553,7 @@ class Bassfit_Customer_Auth {
         update_user_meta( $user_id, '_bassfit_email_verified', 0 );
 
         // Generar código de verificación criptográfico de 6 dígitos
-        $otp = (string) wp_rand( 100000, 999999 );
+        $otp = self::generate_otp_code();
         update_user_meta( $user_id, '_bassfit_email_verification_code', wp_hash_password( $otp ) );
         update_user_meta( $user_id, '_bassfit_email_verification_expires', time() + ( self::CODE_EXPIRY_MINS * MINUTE_IN_SECONDS ) );
 
@@ -555,6 +601,10 @@ class Bassfit_Customer_Auth {
             self::error( 401, 'invalid_credentials', 'Correo o contraseña incorrectos. Verifica tus datos o usa la opción "¿Olvidaste tu contraseña?".' );
         }
 
+        if ( self::is_privileged_user( $user ) ) {
+            self::error( 403, 'admin_login_blocked', 'Las cuentas administrativas deben ingresar exclusivamente desde el panel oficial de WordPress.' );
+        }
+
         // Limpiar intentos fallidos al ingresar con éxito
         self::clear_failed_login( $email );
 
@@ -577,6 +627,11 @@ class Bassfit_Customer_Auth {
             self::error( 400, 'missing_token', 'No se recibió la credencial de autenticación de Google.' );
         }
 
+        $configured_client_id = trim( (string) get_option( 'bassfit_google_client_id', '' ) );
+        if ( '' === $configured_client_id ) {
+            self::error( 503, 'google_not_configured', 'El inicio de sesión con Google no está configurado en este momento.' );
+        }
+
         // Validar el ID token con el endpoint seguro de Google
         $response = wp_remote_get( 'https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode( $id_token ), array(
             'timeout' => 10,
@@ -591,6 +646,25 @@ class Bassfit_Customer_Auth {
             self::error( 401, 'invalid_google_payload', 'Respuesta no válida del proveedor de identidad Google.' );
         }
 
+        $aud            = trim( (string) ( $google_payload['aud'] ?? '' ) );
+        $iss            = trim( (string) ( $google_payload['iss'] ?? '' ) );
+        $exp            = (int) ( $google_payload['exp'] ?? 0 );
+        $email_verified = $google_payload['email_verified'] ?? false;
+        $is_verified    = ( true === $email_verified || 'true' === strtolower( (string) $email_verified ) );
+
+        if ( '' === $aud || ! hash_equals( $configured_client_id, $aud ) ) {
+            self::error( 401, 'invalid_google_token', 'El token de Google no corresponde a la aplicación oficial de Bassfit Perú.' );
+        }
+        if ( ! in_array( $iss, array( 'https://accounts.google.com', 'accounts.google.com' ), true ) ) {
+            self::error( 401, 'invalid_google_token', 'Emisor de identidad Google no válido.' );
+        }
+        if ( ! $is_verified ) {
+            self::error( 401, 'invalid_google_token', 'Tu cuenta de Google debe tener el correo electrónico verificado.' );
+        }
+        if ( $exp <= time() ) {
+            self::error( 401, 'invalid_google_token', 'La credencial de Google ha expirado. Intenta nuevamente.' );
+        }
+
         $email       = sanitize_email( $google_payload['email'] );
         $google_id   = sanitize_text_field( $google_payload['sub'] ?? '' );
         $first_name  = sanitize_text_field( $google_payload['given_name'] ?? ( $google_payload['name'] ?? 'Cliente' ) );
@@ -600,6 +674,9 @@ class Bassfit_Customer_Auth {
         $user = get_user_by( 'email', $email );
 
         if ( $user ) {
+            if ( self::is_privileged_user( $user ) ) {
+                self::error( 403, 'admin_login_blocked', 'Las cuentas administrativas deben ingresar exclusivamente desde el panel oficial de WordPress.' );
+            }
             // Usuario ya existe: vincular ID de Google si no lo tiene
             update_user_meta( $user->ID, '_bassfit_google_id', $google_id );
             update_user_meta( $user->ID, '_bassfit_email_verified', 1 ); // Google ya verificó el correo
@@ -646,21 +723,35 @@ class Bassfit_Customer_Auth {
             self::error( 400, 'missing_params', 'Por favor ingresa el código de 6 dígitos enviado a tu correo.' );
         }
 
+        if ( self::check_otp_verify_rate_limit( 'email_verify', $email ) ) {
+            self::error( 429, 'too_many_attempts', 'Demasiados intentos fallidos. Solicita un nuevo código en ' . self::LOGIN_LOCKOUT_MINS . ' minutos.' );
+        }
+
         $user = get_user_by( 'email', $email );
         if ( ! $user ) {
-            self::error( 404, 'user_not_found', 'No encontramos una cuenta asociada a este correo.' );
+            self::record_failed_otp_verify( 'email_verify', $email );
+            self::error( 400, 'invalid_code', 'El código ingresado es incorrecto o ha expirado. Verifica los 6 dígitos o solicita uno nuevo.' );
         }
 
         $stored_hash = get_user_meta( $user->ID, '_bassfit_email_verification_code', true );
         $expires_at  = (int) get_user_meta( $user->ID, '_bassfit_email_verification_expires', true );
 
         if ( empty( $stored_hash ) || time() > $expires_at ) {
+            self::record_failed_otp_verify( 'email_verify', $email );
             self::error( 400, 'code_expired', 'El código de verificación ha expirado o ya fue utilizado. Solicita uno nuevo.' );
         }
 
         if ( ! wp_check_password( $code, $stored_hash ) ) {
+            $fails = self::record_failed_otp_verify( 'email_verify', $email );
+            if ( $fails >= self::MAX_LOGIN_ATTEMPTS ) {
+                delete_user_meta( $user->ID, '_bassfit_email_verification_code' );
+                delete_user_meta( $user->ID, '_bassfit_email_verification_expires' );
+                self::error( 429, 'too_many_attempts', 'Demasiados intentos fallidos. El código fue invalidado por seguridad; solicita uno nuevo en unos minutos.' );
+            }
             self::error( 400, 'invalid_code', 'El código ingresado es incorrecto. Verifica los 6 dígitos recibidos.' );
         }
+
+        self::clear_failed_otp_verify( 'email_verify', $email );
 
         // Marcar correo como verificado
         update_user_meta( $user->ID, '_bassfit_email_verified', 1 );
@@ -697,7 +788,7 @@ class Bassfit_Customer_Auth {
             self::success( array( 'message' => 'Tu correo ya se encuentra verificado.', 'alreadyVerified' => true ) );
         }
 
-        $otp = (string) wp_rand( 100000, 999999 );
+        $otp = self::generate_otp_code();
         update_user_meta( $user->ID, '_bassfit_email_verification_code', wp_hash_password( $otp ) );
         update_user_meta( $user->ID, '_bassfit_email_verification_expires', time() + ( self::CODE_EXPIRY_MINS * MINUTE_IN_SECONDS ) );
 
@@ -726,8 +817,8 @@ class Bassfit_Customer_Auth {
         }
 
         $user = get_user_by( 'email', $email );
-        if ( $user ) {
-            $otp = (string) wp_rand( 100000, 999999 );
+        if ( $user && ! self::is_privileged_user( $user ) ) {
+            $otp = self::generate_otp_code();
             update_user_meta( $user->ID, '_bassfit_password_reset_code', wp_hash_password( $otp ) );
             update_user_meta( $user->ID, '_bassfit_password_reset_expires', time() + ( self::CODE_EXPIRY_MINS * MINUTE_IN_SECONDS ) );
 
@@ -757,21 +848,35 @@ class Bassfit_Customer_Auth {
             self::error( 400, 'weak_password', 'La nueva contraseña debe tener al menos 6 caracteres.' );
         }
 
+        if ( self::check_otp_verify_rate_limit( 'pw_reset', $email ) ) {
+            self::error( 429, 'too_many_attempts', 'Demasiados intentos fallidos. Espera ' . self::LOGIN_LOCKOUT_MINS . ' minutos y solicita un nuevo código.' );
+        }
+
         $user = get_user_by( 'email', $email );
-        if ( ! $user ) {
-            self::error( 404, 'user_not_found', 'No se encontró la cuenta especificada.' );
+        if ( ! $user || self::is_privileged_user( $user ) ) {
+            self::record_failed_otp_verify( 'pw_reset', $email );
+            self::error( 400, 'invalid_code', 'El código de recuperación es incorrecto o ha expirado.' );
         }
 
         $stored_hash = get_user_meta( $user->ID, '_bassfit_password_reset_code', true );
         $expires_at  = (int) get_user_meta( $user->ID, '_bassfit_password_reset_expires', true );
 
         if ( empty( $stored_hash ) || time() > $expires_at ) {
+            self::record_failed_otp_verify( 'pw_reset', $email );
             self::error( 400, 'code_expired', 'El código de recuperación ha expirado o no es válido. Solicita uno nuevo.' );
         }
 
         if ( ! wp_check_password( $code, $stored_hash ) ) {
+            $fails = self::record_failed_otp_verify( 'pw_reset', $email );
+            if ( $fails >= self::MAX_LOGIN_ATTEMPTS ) {
+                delete_user_meta( $user->ID, '_bassfit_password_reset_code' );
+                delete_user_meta( $user->ID, '_bassfit_password_reset_expires' );
+                self::error( 429, 'too_many_attempts', 'Demasiados intentos fallidos. El código fue invalidado por seguridad; solicita uno nuevo en unos minutos.' );
+            }
             self::error( 400, 'invalid_code', 'El código de recuperación ingresado es incorrecto.' );
         }
+
+        self::clear_failed_otp_verify( 'pw_reset', $email );
 
         // Actualizar contraseña de forma segura con hash de WordPress
         wp_set_password( $new_password, $user->ID );
@@ -805,8 +910,12 @@ class Bassfit_Customer_Auth {
             self::error( 501, 'provider_not_configured', 'El servicio de verificación por SMS/WhatsApp aún requiere configurar las credenciales del proveedor (Twilio o WhatsApp Cloud API) en el panel administrativo de Bassfit Perú. Por favor utiliza registro con correo o Google.' );
         }
 
+        if ( self::check_code_request_rate_limit( 'phone_' . $phone ) ) {
+            self::error( 429, 'rate_limited', 'Has solicitado varios códigos recientemente. Espera unos minutos antes de intentar de nuevo.' );
+        }
+
         // Si existe un proveedor configurado (ej. Twilio o WhatsApp Cloud API):
-        $otp = (string) wp_rand( 100000, 999999 );
+        $otp = self::generate_otp_code();
         $key = 'bf_phone_otp_' . md5( $phone );
         set_transient( $key, wp_hash_password( $otp ), 10 * MINUTE_IN_SECONDS );
 
@@ -822,13 +931,27 @@ class Bassfit_Customer_Auth {
         $phone = preg_replace( '/[^0-9+]/', '', (string) ( $data['phone'] ?? '' ) );
         $code  = trim( (string) ( $data['code'] ?? '' ) );
 
+        if ( strlen( $phone ) < 9 || '' === $code ) {
+            self::error( 400, 'missing_params', 'Ingresa tu teléfono y el código recibido.' );
+        }
+
+        if ( self::check_otp_verify_rate_limit( 'phone_otp', $phone ) ) {
+            self::error( 429, 'too_many_attempts', 'Demasiados intentos fallidos. Espera ' . self::LOGIN_LOCKOUT_MINS . ' minutos antes de reintentar.' );
+        }
+
         $key = 'bf_phone_otp_' . md5( $phone );
         $stored_hash = get_transient( $key );
 
         if ( empty( $stored_hash ) || ! wp_check_password( $code, $stored_hash ) ) {
+            $fails = self::record_failed_otp_verify( 'phone_otp', $phone );
+            if ( $fails >= self::MAX_LOGIN_ATTEMPTS ) {
+                delete_transient( $key );
+                self::error( 429, 'too_many_attempts', 'Demasiados intentos fallidos. El código fue invalidado por seguridad.' );
+            }
             self::error( 400, 'invalid_otp', 'Código de verificación telefónica inválido o expirado.' );
         }
 
+        self::clear_failed_otp_verify( 'phone_otp', $phone );
         delete_transient( $key );
 
         // Buscar o crear usuario vinculado al teléfono
@@ -840,6 +963,9 @@ class Bassfit_Customer_Auth {
 
         if ( ! empty( $users ) ) {
             $user = $users[0];
+            if ( self::is_privileged_user( $user ) ) {
+                self::error( 403, 'admin_login_blocked', 'Las cuentas administrativas deben ingresar exclusivamente desde el panel oficial de WordPress.' );
+            }
         } else {
             $dummy_email = 'phone_' . preg_replace( '/[^0-9]/', '', $phone ) . '@bassfitperu.com';
             $user_id = wp_create_user( $dummy_email, wp_generate_password( 24 ), $dummy_email );
@@ -933,7 +1059,8 @@ class Bassfit_Customer_Auth {
         ) );
 
         $orders_by_email = array();
-        if ( ! empty( $user->user_email ) ) {
+        $is_email_verified = (bool) get_user_meta( $user->ID, '_bassfit_email_verified', true );
+        if ( $is_email_verified && ! empty( $user->user_email ) ) {
             $orders_by_email = wc_get_orders( array(
                 'billing_email' => $user->user_email,
                 'limit'         => 50,

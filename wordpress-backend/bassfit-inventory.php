@@ -16,8 +16,8 @@ class Bassfit_Inventory {
 
     const DB_VERSION        = '1.1';
     const MAX_QTY_PER_LINE  = 50;   // Tope de unidades de un mismo producto por pedido web.
-    const RATE_LIMIT_IP     = 8;    // Pedidos web por IP cada 10 minutos.
-    const RATE_LIMIT_GLOBAL = 40;   // Pedidos web totales cada 10 minutos (protección contra vaciado de stock).
+    const RATE_LIMIT_IP     = 6;    // Pedidos web por IP cada 10 minutos.
+    const RATE_LIMIT_GLOBAL = 120;  // Pedidos web totales cada 10 minutos (evita DoS global por un solo atacante).
     const DEFAULT_HOLD_MINS = 20;   // Ventana de espera por defecto (20 minutos) para verificar el pago en pasarela.
 
     /** @var array|null Contexto del movimiento en curso (motivo, pedido, nota). */
@@ -191,13 +191,11 @@ class Bassfit_Inventory {
      * ==================================================================== */
 
     private static function client_fingerprint() {
-        $remote = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-        $fwd    = '';
-        if ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-            $parts = explode( ',', sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) );
-            $fwd   = trim( $parts[0] );
+        $remote = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '0.0.0.0';
+        if ( ! filter_var( $remote, FILTER_VALIDATE_IP ) ) {
+            $remote = '0.0.0.0';
         }
-        return md5( $remote . '|' . $fwd );
+        return md5( $remote );
     }
 
     private static function rate_limited() {
@@ -314,6 +312,13 @@ class Bassfit_Inventory {
             return self::error( 429, 'rate_limited', 'Recibimos demasiados pedidos en poco tiempo. Espera unos minutos o escríbenos por WhatsApp.' );
         }
 
+        if ( isset( $data['paymentMethod'] ) && 'whatsapp' !== sanitize_key( (string) $data['paymentMethod'] ) ) {
+            $c_check = ( ! empty( $data['customer'] ) && is_array( $data['customer'] ) ) ? $data['customer'] : array();
+            if ( ! empty( $c_check['email'] ) && ! is_email( sanitize_email( $c_check['email'] ) ) ) {
+                return self::error( 400, 'invalid_email', 'El correo electrónico del comprador no es válido.' );
+            }
+        }
+
         // 1. Normalizar y agrupar líneas por producto (las variedades comparten el mismo stock).
         $requested = array();
         $invalid   = array();
@@ -331,15 +336,16 @@ class Bassfit_Inventory {
                     $pid = $candidate;
                 }
             }
-            $qty = isset( $item['quantity'] ) ? (int) $item['quantity'] : 0;
+            $raw_qty = $item['quantity'] ?? null;
+            if ( ! is_numeric( $raw_qty ) || (int) $raw_qty != (float) $raw_qty || (int) $raw_qty < 1 ) {
+                return self::error( 400, 'invalid_quantity', 'La cantidad de cada producto debe ser un entero mayor o igual a 1.' );
+            }
+            $qty = (int) $raw_qty;
             if ( ! $pid ) {
                 $invalid[] = array(
                     'sku'  => isset( $item['sku'] ) ? sanitize_text_field( $item['sku'] ) : '',
                     'name' => isset( $item['name'] ) ? sanitize_text_field( $item['name'] ) : '',
                 );
-                continue;
-            }
-            if ( $qty < 1 ) {
                 continue;
             }
             if ( ! isset( $requested[ $pid ] ) ) {

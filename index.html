@@ -7,8 +7,9 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff" />
   <title>BASSFIT | Catálogo Oficial de Implementos y Entrenamientos</title>
   <meta name="description" content="Fitness sin límites de edad. Planes de fuerza, calistenia y entrenamiento personalizado 1 a 1, barras 8 en 1, fajas y equipamiento deportivo oficial en Perú." />
-  <link rel="icon" type="image/png" href="images/brand/favicon.png?v=1" />
-  <link rel="apple-touch-icon" href="images/brand/favicon.png?v=1" />
+  <link rel="canonical" href="https://bassfitperu.com/" />
+  <link rel="icon" type="image/png" href="/images/brand/favicon.png?v=1" />
+  <link rel="apple-touch-icon" href="/images/brand/favicon.png?v=1" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="BASSFIT Perú" />
   <meta property="og:title" content="BASSFIT | Fitness sin límites de edad" />
@@ -21,6 +22,54 @@
   <meta name="twitter:title" content="BASSFIT | Fitness sin límites de edad" />
   <meta name="twitter:description" content="Planes de entrenamiento personalizado, barras 8 en 1 y equipamiento deportivo oficial en Perú." />
   <meta name="twitter:image" content="https://bassfitperu.com/images/brand/og-bassfit.jpg?v=1" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": ["Organization", "SportingGoodsStore"],
+        "@id": "https://bassfitperu.com/#organization",
+        "name": "BASSFIT Perú",
+        "legalName": "BassFit S.A.C.",
+        "taxID": "20615866459",
+        "url": "https://bassfitperu.com/",
+        "logo": "https://bassfitperu.com/images/brand/favicon.png?v=1",
+        "image": "https://bassfitperu.com/images/brand/og-bassfit.jpg?v=1",
+        "description": "Tienda oficial de equipamiento e implementos de calistenia y fitness en Perú, con planes de entrenamiento personalizado 1 a 1.",
+        "telephone": "+51 967 581 481",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Jr. Apolo Nro. 308, Dpto. 201",
+          "addressLocality": "Santiago de Surco",
+          "addressRegion": "Lima",
+          "addressCountry": "PE"
+        },
+        "currenciesAccepted": "PEN",
+        "areaServed": {
+          "@type": "Country",
+          "name": "Perú"
+        },
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "telephone": "+51 967 581 481",
+          "contactType": "customer service",
+          "areaServed": "PE",
+          "availableLanguage": ["es"]
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://bassfitperu.com/#website",
+        "url": "https://bassfitperu.com/",
+        "name": "BASSFIT Perú",
+        "inLanguage": "es-PE",
+        "publisher": {
+          "@id": "https://bassfitperu.com/#organization"
+        }
+      }
+    ]
+  }
+  </script>
   <style>
     @media print {
       body * { visibility: hidden !important; }
@@ -41,37 +90,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Lato', 'system-ui', 'sans-serif'],
-            display: ['Montserrat', 'system-ui', 'sans-serif'],
-          },
-          boxShadow: {
-            orangeGlow: '0 10px 25px -5px rgba(255, 74, 0, 0.35)',
-          }
-        }
-      }
-    };
-  </script>
+  <link rel="stylesheet" href="/vendor/bassfit-tailwind.min.css?v=2" />
     <!-- Google Identity Services for Google Sign-In -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <!-- React 18 & ReactDOM 18 -->
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script>
-    if (typeof React === 'undefined') {
-      document.write('<script src="./vendor/react.production.min.js"><\/script>');
-    }
-  </script>
-  <script>
-    if (typeof ReactDOM === 'undefined') {
-      document.write('<script src="./vendor/react-dom.production.min.js"><\/script>');
-    }
-  </script>
+  <!-- React 18 & ReactDOM 18 (local same-origin) -->
+  <script src="/vendor/react.production.min.js"></script>
+  <script src="/vendor/react-dom.production.min.js"></script>
 
 <style>
   html, body {
@@ -118,10 +142,10 @@
 </head>
 
 <body class="bg-white text-[#0F172A] antialiased">
-  <div id="root"></div>
+  <div id="root"><main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif"><h1>BASSFIT Perú — Fitness sin límites de edad</h1><p>Tienda oficial de implementos deportivos, calistenia, entrenamiento funcional y asesoría personalizada en Perú.</p></main></div>
 
   <script>
-const { useState, useMemo, useEffect } = React;
+const { useState, useMemo, useEffect, useRef } = React;
 
 
 function buildWhatsAppCoachUrl(programTitle) {
@@ -2303,7 +2327,7 @@ function renderLibroModal(isLibroOpen, setIsLibroOpen, libroForm, setLibroForm, 
     className: "text-xl sm:text-2xl font-black tracking-tight"
   }, "HOJA DE RECLAMACIÓN VIRTUAL"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 font-medium"
-  }, "BASSFIT PERÚ · Conforme al D.S. N° 011-2011-PCM y Ley N° 31435 INDECOPI")), /*#__PURE__*/React.createElement("button", {
+  }, "BassFit S.A.C. · RUC: 20615866459 · Jr. Apolo Nro. 308, Dpto. 201, Santiago de Surco, Lima · D.S. N° 011-2011-PCM y Ley N° 31435 INDECOPI")), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => { setIsLibroOpen(false); setLibroSubmitted(null); },
     className: "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white p-2 rounded-full text-xs font-bold transition cursor-pointer"
@@ -2319,7 +2343,7 @@ function renderLibroModal(isLibroOpen, setIsLibroOpen, libroForm, setLibroForm, 
     className: "bg-orange-50 border border-orange-200 rounded-2xl p-4 text-slate-800 space-y-1.5 text-xs max-w-md mx-auto text-left"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-mono font-black text-sm text-[#FF5500]"
-  }, "CÓDIGO: ", libroSubmitted.codigo), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Fecha y hora: "), libroSubmitted.fecha), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Consumidor: "), libroSubmitted.nombre, " (", libroSubmitted.tipoDoc, ": ", libroSubmitted.numDoc, ")"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Tipo: "), libroSubmitted.tipoReclamo === "reclamo" ? "RECLAMO (Disconformidad con producto/servicio)" : "QUEJA (Malestar con la atención)")), /*#__PURE__*/React.createElement("div", {
+  }, "CÓDIGO: ", libroSubmitted.codigo), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Proveedor: "), "BassFit S.A.C. (RUC: 20615866459)"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Domicilio Fiscal: "), "Jr. Apolo Nro. 308, Dpto. 201, Santiago de Surco, Lima"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Fecha y hora: "), libroSubmitted.fecha), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Consumidor: "), libroSubmitted.nombre, " (", libroSubmitted.tipoDoc, ": ", libroSubmitted.numDoc, ")"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Tipo: "), libroSubmitted.tipoReclamo === "reclamo" ? "RECLAMO (Disconformidad con producto/servicio)" : "QUEJA (Malestar con la atención)")), /*#__PURE__*/React.createElement("div", {
     className: "bg-slate-900 text-white rounded-2xl p-4 text-xs max-w-lg mx-auto space-y-2 text-left"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-bold text-[#FF5500] uppercase tracking-wide flex items-center space-x-1.5"
@@ -2521,6 +2545,18 @@ function App() {
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const checkoutInFlightRef = useRef(false);
+  const checkoutIdempotencyRef = useRef({ sig: "", key: "" });
+  const getCheckoutIdempotencyKey = () => {
+    const sig = cart.map(item => `${item.product.wcId || item.product.id}:${item.product.sku || ""}:${item.variant ? item.variant.name : ""}:${item.quantity}`).join("|");
+    if (checkoutIdempotencyRef.current.sig !== sig || !checkoutIdempotencyRef.current.key) {
+      checkoutIdempotencyRef.current = {
+        sig,
+        key: `bf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+      };
+    }
+    return checkoutIdempotencyRef.current.key;
+  };
   const [featuredOffset, setFeaturedOffset] = useState(0);
   const [mobileProductVideoUrl, setMobileProductVideoUrl] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -3159,6 +3195,61 @@ function App() {
       .catch(function(){});
   }, []);
 
+  // Deep-linking por URL amigable (/product/<slug>, /product-category/<slug>, /tienda, /reclamaciones, etc.)
+  const deepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkHandledRef.current) return;
+    try {
+      const cleanPath = String(window.location.pathname || "/").replace(/\/+$/, "").toLowerCase() || "/";
+      if (cleanPath === "/" || cleanPath === "/index.html" || cleanPath === "/index.php") {
+        deepLinkHandledRef.current = true;
+        return;
+      }
+      if (cleanPath.startsWith("/product/")) {
+        const slug = cleanPath.replace("/product/", "").split("/")[0];
+        const prod = BASSFIT_PRODUCTS.find(p => String(p.slug || "").toLowerCase() === slug);
+        if (prod) {
+          setActiveTab("shop");
+          openProductModal(prod);
+          deepLinkHandledRef.current = true;
+        }
+      } else if (cleanPath.startsWith("/product-category/")) {
+        const catSlug = cleanPath.replace("/product-category/", "").split("/")[0];
+        if (catSlug) {
+          setSelectedCategory(catSlug);
+          setActiveTab("shop");
+          deepLinkHandledRef.current = true;
+        }
+      } else if (cleanPath === "/shop" || cleanPath === "/tienda") {
+        setActiveTab("shop");
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/asesorias") {
+        setActiveTab("asesorias");
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/vlogs" || cleanPath === "/aprende" || cleanPath === "/actividades") {
+        setActiveTab("vlogs");
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/contacto") {
+        setActiveTab("contacto");
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/reclamaciones") {
+        setIsLibroOpen(true);
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/cart" || cleanPath === "/carrito") {
+        setIsCartOpen(true);
+        deepLinkHandledRef.current = true;
+      } else {
+        const artSlug = cleanPath.replace(/^\//, "");
+        const art = EVERGREEN_ARTICLES.find(a => String(a.slug || "").toLowerCase() === artSlug);
+        if (art) {
+          setActiveTab("vlogs");
+          setSelectedArticle(art);
+          deepLinkHandledRef.current = true;
+        }
+      }
+    } catch (e) {}
+  }, [wcCatalogTick]);
+
   // ==========================================
   // CUSTOMER AUTH & PORTAL LOGIC
   // ==========================================
@@ -3670,14 +3761,16 @@ function App() {
 
   // Centralized checkout call with customer association
   const executeCheckoutCall = (tokenToUse, userToUse) => {
-    if (cart.length === 0 || isCheckingOut) return;
+    if (cart.length === 0 || isCheckingOut || checkoutInFlightRef.current) return;
+    checkoutInFlightRef.current = true;
     setIsCheckingOut(true);
-    setToastMessage("⏳ Verificando disponibilidad de inventario...");
+    setToastMessage("⏳ Registrando pedido y reservando inventario...");
 
     const activeUser = userToUse || currentUser;
     const activeToken = tokenToUse || customerToken;
 
     const payload = {
+      idempotencyKey: getCheckoutIdempotencyKey(),
       items: cart.map(item => ({
         productId: item.product.id,
         wcId: item.product.wcId,
@@ -3693,11 +3786,16 @@ function App() {
     }
     if (activeUser) {
       payload.customer = {
-        fullName: activeUser.fullName || `${activeUser.firstName} ${activeUser.lastName}`,
-        email: activeUser.email,
-        phone: activeUser.phone,
+        firstName: activeUser.firstName || "",
+        lastName: activeUser.lastName || "",
+        fullName: activeUser.fullName || `${activeUser.firstName || ""} ${activeUser.lastName || ""}`.trim(),
+        email: activeUser.email || "",
+        phone: activeUser.phone || "",
         address: activeUser.deliveryAddress?.address || "",
-        city: activeUser.deliveryAddress?.city || "Lima"
+        district: activeUser.deliveryAddress?.district || "",
+        department: activeUser.deliveryAddress?.department || "",
+        city: activeUser.deliveryAddress?.district || activeUser.deliveryAddress?.city || "Lima",
+        reference: activeUser.deliveryAddress?.reference || ""
       };
     }
 
@@ -3711,21 +3809,32 @@ function App() {
       headers: headers,
       body: JSON.stringify(payload)
     })
-      .then(res => res.json())
-      .then(data => {
+      .then(async res => {
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (e) {
+          data = null;
+        }
+        return { ok: res.ok, data };
+      })
+      .then(({ ok, data }) => {
+        checkoutInFlightRef.current = false;
         setIsCheckingOut(false);
-        if (!data || !data.success) {
+        if (!ok || !data || !data.success || !data.orderId) {
           if (data && data.code === "insufficient_stock" && Array.isArray(data.items)) {
             const names = data.items.map(it => `${it.name} (quedan ${it.available})`).join(", ");
             alert(`⚠️ No hay stock suficiente para: ${names}. Por favor ajusta tu carrito.`);
             setToastMessage(`⚠️ Stock insuficiente. Ajusta las cantidades.`);
           } else {
-            alert(`⚠️ ${(data && data.error) ? data.error : "Hubo un inconveniente al validar el stock. Por favor intenta de nuevo."}`);
+            const errMsg = (data && data.error) ? data.error : "No se pudo registrar tu pedido en el sistema. Puedes volver a intentarlo sin duplicar tu reserva.";
+            alert(`⚠️ ${errMsg}`);
+            setToastMessage(`⚠️ No se pudo registrar el pedido. Puedes reintentar.`);
           }
           return;
         }
 
-        const orderNum = data.orderId ? ` #PED-${data.orderId}` : "";
+        const orderNum = ` #PED-${data.orderId}`;
         let message = `Hola Bassfit 👋, deseo confirmar mi pedido oficial${orderNum} con disponibilidad reservada:\n\n`;
         
         if (activeUser) {
@@ -3737,13 +3846,19 @@ function App() {
           message += `\n`;
         }
 
-        cart.forEach((item, idx) => {
-          const varTxt = item.variant ? ` [Variedad: ${item.variant.name}]` : "";
-          message += `${idx + 1}. *${item.product.name}*${varTxt} (x${item.quantity}) - S/ ${(item.product.price * item.quantity).toFixed(2)}\n`;
+        const serverItems = Array.isArray(data.items) ? data.items : [];
+        serverItems.forEach((srvItem, idx) => {
+          const varTxt = srvItem.variant ? ` [Variedad: ${srvItem.variant}]` : "";
+          const lineTotal = Number(srvItem.lineTotal || 0).toFixed(2);
+          message += `${idx + 1}. *${srvItem.name}*${varTxt} (x${srvItem.quantity}) - S/ ${lineTotal}\n`;
         });
-        message += `\nSubtotal productos: S/ ${cartSubtotal.toFixed(2)}\n`;
-        message += `+ IGV / IVA (18% Perú): S/ ${cartTax.toFixed(2)}\n`;
-        message += `*TOTAL DEL PEDIDO: S/ ${cartTotal.toFixed(2)}*\n\n`;
+        const baseSubtotal = Number(data.subtotal ?? cartSubtotal ?? 0);
+        const serverTax = Number(data.tax ?? 0);
+        const effectiveTax = serverTax > 0 ? serverTax : Number((baseSubtotal * 0.18).toFixed(2));
+        const effectiveTotal = serverTax > 0 ? Number(data.total ?? (baseSubtotal + effectiveTax)) : Number((baseSubtotal + effectiveTax).toFixed(2));
+        message += `\nSubtotal: S/ ${baseSubtotal.toFixed(2)}\n`;
+        message += `IGV (18 %): S/ ${effectiveTax.toFixed(2)}\n`;
+        message += `*TOTAL A PAGAR: S/ ${effectiveTotal.toFixed(2)}*\n\n`;
         message += "Coordino mi dirección de entrega y comprobante de pago por aquí.";
         const url = `https://wa.me/51967581481?text=${encodeURIComponent(message)}`;
         window.open(url, "_blank");
@@ -3752,20 +3867,11 @@ function App() {
           setTimeout(fetchCustomerOrders, 1000);
         }
       })
-      .catch(err => {
+      .catch(() => {
+        checkoutInFlightRef.current = false;
         setIsCheckingOut(false);
-        // Fallback en caso de desconexión momentánea
-        let message = "Hola Bassfit 👋, deseo realizar un pedido con los siguientes productos del catálogo oficial:\n\n";
-        cart.forEach((item, idx) => {
-          const varTxt = item.variant ? ` [Variedad: ${item.variant.name}]` : "";
-          message += `${idx + 1}. *${item.product.name}*${varTxt} (x${item.quantity}) - S/ ${(item.product.price * item.quantity).toFixed(2)}\n`;
-        });
-        message += `\nSubtotal productos: S/ ${cartSubtotal.toFixed(2)}\n`;
-        message += `+ IGV / IVA (18% Perú): S/ ${cartTax.toFixed(2)}\n`;
-        message += `*TOTAL DEL PEDIDO: S/ ${cartTotal.toFixed(2)}*\n\n`;
-        message += "¿Tienen disponibilidad inmediata para envío a mi dirección?";
-        const url = `https://wa.me/51967581481?text=${encodeURIComponent(message)}`;
-        window.open(url, "_blank");
+        alert("⚠️ No se pudo conectar con el servidor para registrar tu pedido. No se abrió WhatsApp ni se duplicó tu reserva. Por favor intenta nuevamente.");
+        setToastMessage("⚠️ Error de conexión al registrar el pedido. Intenta nuevamente.");
       });
   };
 
@@ -3776,11 +3882,13 @@ function App() {
     const activeUser = currentUser;
     const payload = {
       paymentMethod: selectedPaymentMethod,
+      idempotencyKey: getCheckoutIdempotencyKey(),
       items: cart.map(item => ({
         wcId: item.product.wcId,
         sku: item.product.sku,
         name: item.product.name,
-        quantity: item.quantity
+        quantity: item.quantity,
+        variant: item.variant ? item.variant.name : null
       })),
       customer: activeUser ? {
         fullName: activeUser.fullName,
@@ -4874,9 +4982,9 @@ function App() {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-slate-800"
 }, "★ Programas de Entrenamiento & Coaching 1 a 1")), /*#__PURE__*/React.createElement("h1", {
   className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-[#0F172A] uppercase leading-[0.98] tracking-tight"
-}, "TRANSFORMA TU VIDA", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
+}, "EQUIPAMIENTO Y ENTRENAMIENTO", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#FF5500]"
-}, "CON ENTRENAMIENTO REAL")), /*#__PURE__*/React.createElement("p", {
+}, "DE CALISTENIA EN PERÚ")), /*#__PURE__*/React.createElement("p", {
   className: "text-[11px] sm:text-xs md:text-sm lg:text-base text-slate-600 font-medium leading-relaxed line-clamp-2 md:line-clamp-3 max-w-md"
 }, "«...fitness sin límites de edad..» — Planes de fuerza, calistenia y acondicionamiento con seguimiento diario por WhatsApp con el Head Coach."), /*#__PURE__*/React.createElement("div", {
   className: "flex items-center space-x-2 md:space-x-3 pt-1 md:pt-2"
@@ -4914,11 +5022,11 @@ function App() {
   className: "w-2 h-2 rounded-full bg-[#FF5500] animate-pulse"
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[10px] font-black uppercase tracking-wider text-orange-400"
-}, "★ COACHING PERSONALIZADO 1 A 1")), /*#__PURE__*/React.createElement("h1", {
+}, "★ COACHING PERSONALIZADO 1 A 1")), /*#__PURE__*/React.createElement("h2", {
   className: "font-athletic text-2xl font-black text-white uppercase leading-[0.92] tracking-tight"
-}, "TRANSFORMA TU VIDA", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
+}, "EQUIPAMIENTO Y ENTRENAMIENTO", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#FF5500]"
-}, "ENTRENAMIENTO REAL")), /*#__PURE__*/React.createElement("p", {
+}, "DE CALISTENIA EN PERÚ")), /*#__PURE__*/React.createElement("p", {
   className: "text-xs text-slate-300 font-normal leading-relaxed line-clamp-2"
 }, "Planes personalizados de fuerza, calistenia y longevidad activa con coach 1 a 1 por WhatsApp."), /*#__PURE__*/React.createElement("div", {
   className: "grid grid-cols-2 gap-2 pt-1 w-full"
@@ -6626,15 +6734,17 @@ function App() {
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-black"
   }, "✓ Pedido #PED-", paymentOrderResult.orderId, " registrado"), /*#__PURE__*/React.createElement("div", null, "Stock reservado. Tu pedido quedó registrado en nuestro sistema para verificación."))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    disabled: isCheckingOut,
     onClick: handleWhatsAppCartOrder,
-    className: "w-full bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold py-3.5 rounded-xl text-xs transition flex items-center justify-center space-x-2 text-center shadow-md cursor-pointer"
+    className: "w-full bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold py-3.5 rounded-xl text-xs transition flex items-center justify-center space-x-2 text-center shadow-md cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
   }, /*#__PURE__*/React.createElement("svg", {
     className: "w-4 h-4",
     fill: "currentColor",
     viewBox: "0 0 24 24"
   }, /*#__PURE__*/React.createElement("path", {
     d: "M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.634.08-1.785-.399-1.234-.515-2.025-1.776-2.086-1.857-.061-.081-.5-.666-.5-1.272 0-.606.315-.904.428-1.026.113-.122.247-.153.33-.153.082 0 .165.002.237.006.076.004.179-.029.28.214.103.249.351.856.382.918.031.062.052.134.01.216-.041.082-.062.133-.124.205-.062.072-.131.16-.187.215-.062.062-.127.129-.055.253.072.124.322.531.691.859.475.423.875.555.998.616.124.062.196.052.268-.031.072-.082.309-.36.392-.484.082-.124.165-.103.278-.062.113.041.721.34.845.402.124.062.206.093.237.144.031.052.031.3-.113.705z"
-  })), /*#__PURE__*/React.createElement("span", null, "Pedir por WhatsApp (S/ ", cartTotal.toFixed(2), ")")), /*#__PURE__*/React.createElement("div", {
+  })), /*#__PURE__*/React.createElement("span", null, isCheckingOut ? "Registrando pedido..." : `Pedir por WhatsApp (S/ ${cartTotal.toFixed(2)})`)), /*#__PURE__*/React.createElement("div", {
     className: "text-center text-[10px] text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200"
   }, "⏱️ Las unidades quedan reservadas en el sistema por 20 minutos mientras se verifica y realiza el pago. Si no se concreta en ese lapso, se liberan automáticamente para otros clientes.")))), izipaySession && /*#__PURE__*/React.createElement("div", {
     className: "fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center p-4",
@@ -7075,7 +7185,7 @@ function App() {
     className: "flex flex-col md:flex-row items-center justify-between gap-2 text-[10px] text-slate-500 text-center md:text-left"
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-slate-400 font-medium"
-  }, "BASSFIT PERÚ · Operación comercial en regularización registral · Lima, Perú · Venta electrónica de implementos y equipamiento deportivo"), /*#__PURE__*/React.createElement("div", {
+  }, "BASSFIT PERÚ · BassFit S.A.C. · RUC: 20615866459 · Jr. Apolo Nro. 308, Dpto. 201, Santiago de Surco, Lima · Venta electrónica de implementos y equipamiento deportivo"), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-3 shrink-0"
   }, /*#__PURE__*/React.createElement("span", null, "© 2026 BASSFIT PERÚ. Todos los derechos reservados."), /*#__PURE__*/React.createElement("span", null, "Desarrollado por ", /*#__PURE__*/React.createElement("a", {
     id: "daf-developer-credit",

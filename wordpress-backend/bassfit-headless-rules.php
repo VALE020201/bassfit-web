@@ -99,6 +99,37 @@ class Bassfit_Headless_Engine {
         add_filter( 'wp_login_errors', array( $this, 'sanitize_wp_login_errors' ), 20, 2 );
         add_filter( 'rest_prepare_post', array( $this, 'sanitize_evergreen_post_rest_response' ), 10, 3 );
         add_action( 'init', array( $this, 'maybe_set_peru_timezone' ), 1 );
+        add_filter( 'wp_sitemaps_add_provider', array( $this, 'disable_users_sitemap_provider' ), 10, 2 );
+        add_filter( 'wp_sitemaps_posts_query_args', array( $this, 'exclude_transactional_pages_from_sitemap' ), 10, 2 );
+    }
+
+    /**
+     * Oculta el sitemap de usuarios (/wp-sitemap-users-1.xml) para evitar enumeración del usuario admin.
+     */
+    public function disable_users_sitemap_provider( $provider, $name ) {
+        if ( 'users' === $name ) {
+            return false;
+        }
+        return $provider;
+    }
+
+    /**
+     * Excluye páginas transaccionales (Cart, Checkout, My Account) del sitemap XML de páginas.
+     */
+    public function exclude_transactional_pages_from_sitemap( $args, $post_type ) {
+        if ( 'page' !== $post_type || ! function_exists( 'wc_get_page_id' ) ) {
+            return $args;
+        }
+        $exclude = array_filter( array_map( 'absint', array(
+            wc_get_page_id( 'cart' ),
+            wc_get_page_id( 'checkout' ),
+            wc_get_page_id( 'myaccount' ),
+        ) ) );
+        if ( ! empty( $exclude ) ) {
+            $current = isset( $args['post__not_in'] ) && is_array( $args['post__not_in'] ) ? $args['post__not_in'] : array();
+            $args['post__not_in'] = array_values( array_unique( array_merge( $current, $exclude ) ) );
+        }
+        return $args;
     }
 
     /**
@@ -840,11 +871,133 @@ class Bassfit_Headless_Engine {
         }
         if ( file_exists( $html_file ) ) {
             status_header( 200 );
-            nocache_headers();
             header( 'Content-Type: text/html; charset=UTF-8' );
-            header( 'X-LiteSpeed-Cache-Control: no-cache' );
-            header( 'X-LiteSpeed-Purge: *' );
-            readfile( $html_file );
+
+            $norm_lower = untrailingslashit( strtolower( $norm_uri ) );
+            $is_transactional = in_array( $norm_lower, array( '/cart', '/checkout', '/my-account', '/carrito', '/finalizar-compra', '/mi-cuenta' ), true )
+                || ( function_exists( 'is_cart' ) && is_cart() )
+                || ( function_exists( 'is_checkout' ) && is_checkout() )
+                || ( function_exists( 'is_account_page' ) && is_account_page() );
+
+            if ( $is_transactional ) {
+                nocache_headers();
+                header( 'X-Robots-Tag: noindex, nofollow' );
+                header( 'X-LiteSpeed-Cache-Control: no-cache' );
+            }
+
+            $html = file_get_contents( $html_file );
+            if ( ! is_string( $html ) || '' === $html ) {
+                readfile( $html_file );
+                exit;
+            }
+
+            $ssr_title = '';
+            $ssr_desc  = '';
+            $ssr_canon = '';
+            $ssr_img   = '';
+            $ssr_ld    = '';
+            $ssr_root  = '';
+
+            if ( $is_transactional ) {
+                $html = str_ireplace( '</head>', "<meta name=\"robots\" content=\"noindex, nofollow\" />\n</head>", $html );
+            } elseif ( function_exists( 'is_product' ) && is_product() ) {
+                $pid = get_queried_object_id();
+                $product = function_exists( 'wc_get_product' ) ? wc_get_product( $pid ) : null;
+                if ( $product ) {
+                    $pname = wp_strip_all_tags( $product->get_name() );
+                    $pdesc = wp_strip_all_tags( $product->get_short_description() ? $product->get_short_description() : $product->get_description() );
+                    $pdesc = $pdesc ? mb_substr( preg_replace( '/\s+/', ' ', trim( $pdesc ) ), 0, 158 ) : 'Compra ' . $pname . ' en BASSFIT Perú con envíos a todo el Perú.';
+                    $purl  = get_permalink( $pid );
+                    $pimg  = $product->get_image_id() ? wp_get_attachment_image_url( $product->get_image_id(), 'large' ) : 'https://bassfitperu.com/images/brand/og-bassfit.jpg?v=1';
+                    $pprice = number_format( (float) $product->get_price(), 2, '.', '' );
+                    $psku   = (string) $product->get_sku();
+                    $avail  = $product->is_in_stock() ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock';
+
+                    $ssr_title = $pname . ' | BASSFIT Perú';
+                    $ssr_desc  = $pdesc;
+                    $ssr_canon = $purl;
+                    $ssr_img   = $pimg ?: 'https://bassfitperu.com/images/brand/og-bassfit.jpg?v=1';
+                    $ld_obj    = array(
+                        '@context'    => 'https://schema.org',
+                        '@type'       => 'Product',
+                        'name'        => $pname,
+                        'image'       => array( $ssr_img ),
+                        'description' => $pdesc,
+                        'sku'         => $psku ? $psku : (string) $pid,
+                        'brand'       => array( '@type' => 'Brand', 'name' => 'BASSFIT Perú' ),
+                        'offers'      => array(
+                            '@type'         => 'Offer',
+                            'url'           => $purl,
+                            'priceCurrency' => 'PEN',
+                            'price'         => $pprice,
+                            'availability'  => $avail,
+                            'itemCondition' => 'https://schema.org/NewCondition',
+                        ),
+                    );
+                    $ssr_ld   = '<script type="application/ld+json">' . wp_json_encode( $ld_obj, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>';
+                    $ssr_root = '<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif"><h1>' . esc_html( $pname ) . '</h1><p>' . esc_html( $pdesc ) . '</p><p>Precio: S/ ' . esc_html( $pprice ) . '</p></main>';
+                }
+            } elseif ( function_exists( 'is_tax' ) && is_tax( 'product_cat' ) ) {
+                $term = get_queried_object();
+                if ( $term && ! is_wp_error( $term ) ) {
+                    $cname     = html_entity_decode( (string) $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+                    $cdesc     = $term->description ? wp_strip_all_tags( $term->description ) : 'Explora implementos de ' . $cname . ' en BASSFIT Perú.';
+                    $curl      = get_term_link( $term );
+                    $ssr_title = $cname . ' | Catálogo BASSFIT Perú';
+                    $ssr_desc  = mb_substr( preg_replace( '/\s+/', ' ', trim( $cdesc ) ), 0, 158 );
+                    $ssr_canon = is_string( $curl ) ? $curl : 'https://bassfitperu.com/';
+                    $ssr_root  = '<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif"><h1>' . esc_html( $cname ) . '</h1><p>' . esc_html( $ssr_desc ) . '</p></main>';
+                }
+            } elseif ( is_singular( 'post' ) ) {
+                $pid = get_queried_object_id();
+                $post_obj = get_post( $pid );
+                if ( $post_obj ) {
+                    $atitle    = wp_strip_all_tags( get_the_title( $pid ) );
+                    $adesc     = wp_strip_all_tags( get_the_excerpt( $pid ) ?: $post_obj->post_content );
+                    $adesc     = mb_substr( preg_replace( '/\s+/', ' ', trim( $adesc ) ), 0, 158 );
+                    $aurl      = get_permalink( $pid );
+                    $ssr_title = $atitle . ' | BASSFIT Perú';
+                    $ssr_desc  = $adesc;
+                    $ssr_canon = $aurl;
+                    $ld_art    = array(
+                        '@context'         => 'https://schema.org',
+                        '@type'            => 'Article',
+                        'headline'         => $atitle,
+                        'description'      => $adesc,
+                        'mainEntityOfPage' => $aurl,
+                        'publisher'        => array( '@type' => 'Organization', 'name' => 'BASSFIT Perú' ),
+                    );
+                    $ssr_ld   = '<script type="application/ld+json">' . wp_json_encode( $ld_art, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>';
+                    $ssr_root = '<main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif"><article><h1>' . esc_html( $atitle ) . '</h1><p>' . esc_html( $adesc ) . '</p></article></main>';
+                }
+            }
+
+            if ( '' !== $ssr_title ) {
+                $html = preg_replace( '#<title>.*?</title>#is', '<title>' . esc_html( $ssr_title ) . '</title>', $html, 1 );
+                $html = preg_replace( '#<meta\s+property=["\']og:title["\']\s+content=["\'][^"\']*["\']\s*/?>#i', '<meta property="og:title" content="' . esc_attr( $ssr_title ) . '" />', $html, 1 );
+                $html = preg_replace( '#<meta\s+name=["\']twitter:title["\']\s+content=["\'][^"\']*["\']\s*/?>#i', '<meta name="twitter:title" content="' . esc_attr( $ssr_title ) . '" />', $html, 1 );
+            }
+            if ( '' !== $ssr_desc ) {
+                $html = preg_replace( '#<meta\s+name=["\']description["\']\s+content=["\'][^"\']*["\']\s*/?>#i', '<meta name="description" content="' . esc_attr( $ssr_desc ) . '" />', $html, 1 );
+                $html = preg_replace( '#<meta\s+property=["\']og:description["\']\s+content=["\'][^"\']*["\']\s*/?>#i', '<meta property="og:description" content="' . esc_attr( $ssr_desc ) . '" />', $html, 1 );
+                $html = preg_replace( '#<meta\s+name=["\']twitter:description["\']\s+content=["\'][^"\']*["\']\s*/?>#i', '<meta name="twitter:description" content="' . esc_attr( $ssr_desc ) . '" />', $html, 1 );
+            }
+            if ( '' !== $ssr_canon ) {
+                $html = preg_replace( '#<link\s+rel=["\']canonical["\']\s+href=["\'][^"\']*["\']\s*/?>#i', '<link rel="canonical" href="' . esc_url( $ssr_canon ) . '" />', $html, 1 );
+                $html = preg_replace( '#<meta\s+property=["\']og:url["\']\s+content=["\'][^"\']*["\']\s*/?>#i', '<meta property="og:url" content="' . esc_url( $ssr_canon ) . '" />', $html, 1 );
+            }
+            if ( '' !== $ssr_img ) {
+                $html = preg_replace( '#<meta\s+property=["\']og:image["\']\s+content=["\'][^"\']*["\']\s*/?>#i', '<meta property="og:image" content="' . esc_url( $ssr_img ) . '" />', $html, 1 );
+                $html = preg_replace( '#<meta\s+name=["\']twitter:image["\']\s+content=["\'][^"\']*["\']\s*/?>#i', '<meta name="twitter:image" content="' . esc_url( $ssr_img ) . '" />', $html, 1 );
+            }
+            if ( '' !== $ssr_ld ) {
+                $html = str_ireplace( '</head>', $ssr_ld . "\n</head>", $html );
+            }
+            if ( '' !== $ssr_root ) {
+                $html = preg_replace( '#<div id="root"[^>]*>.*?</div>#is', '<div id="root">' . $ssr_root . '</div>', $html, 1 );
+            }
+
+            echo $html;
             exit;
         }
     }
@@ -1692,7 +1845,7 @@ class Bassfit_Headless_Engine {
                     }
                 }
                 unset( $row );
-                file_put_contents( $audit_file, wp_json_encode( $existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE ) );
+                file_put_contents( $audit_file, wp_json_encode( $existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE ), LOCK_EX );
             }
         }
 
@@ -1996,6 +2149,23 @@ class Bassfit_Headless_Engine {
     }
 
     public function process_reclamacion_data( array $data ) {
+        if ( ! empty( $data['website'] ) ) {
+            return array(
+                'status' => 400,
+                'body'   => array( 'error' => 'Solicitud inválida.' ),
+            );
+        }
+
+        $ip      = $this->get_wp_login_client_ip();
+        $rec_key = 'bf_rec_ip_' . md5( $ip );
+        $rec_cnt = (int) get_transient( $rec_key );
+        if ( $rec_cnt >= 3 ) {
+            return array(
+                'status' => 429,
+                'body'   => array( 'error' => 'Has enviado demasiadas solicitudes recientemente. Espera unos minutos antes de reintentar.' ),
+            );
+        }
+
         $nombre          = sanitize_text_field( $data['nombre'] ?? '' );
         $tipo_doc        = sanitize_text_field( $data['tipoDoc'] ?? 'DNI' );
         $num_doc         = sanitize_text_field( $data['numDoc'] ?? '' );
@@ -2016,6 +2186,15 @@ class Bassfit_Headless_Engine {
                 'body'   => array( 'error' => 'Datos incompletos. Nombre, documento, email y detalle son obligatorios.' ),
             );
         }
+
+        if ( ! is_email( $email ) ) {
+            return array(
+                'status' => 400,
+                'body'   => array( 'error' => 'El correo electrónico ingresado no es válido.' ),
+            );
+        }
+
+        set_transient( $rec_key, $rec_cnt + 1, HOUR_IN_SECONDS );
 
         // Numeración correlativa oficial en WordPress (sin duplicados)
         $year    = gmdate( 'Y' );
@@ -2055,7 +2234,13 @@ class Bassfit_Headless_Engine {
         $priv_dir   = trailingslashit( $upload_dir['basedir'] ) . 'bassfit-private';
         if ( ! file_exists( $priv_dir ) ) {
             wp_mkdir_p( $priv_dir );
-            file_put_contents( $priv_dir . '/.htaccess', "Order deny,allow\nDeny from all\n" );
+        }
+        $htaccess_rules = "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder deny,allow\nDeny from all\n</IfModule>\n";
+        if ( ! file_exists( $priv_dir . '/.htaccess' ) || false === strpos( (string) @file_get_contents( $priv_dir . '/.htaccess' ), 'Require all denied' ) ) {
+            @file_put_contents( $priv_dir . '/.htaccess', $htaccess_rules, LOCK_EX );
+        }
+        if ( ! file_exists( $priv_dir . '/index.php' ) ) {
+            @file_put_contents( $priv_dir . '/index.php', "<?php\n// Silence is golden.\n", LOCK_EX );
         }
         $audit_file = $priv_dir . '/reclamaciones-audit.json';
         $existing   = file_exists( $audit_file ) ? json_decode( file_get_contents( $audit_file ), true ) : array();
@@ -2078,10 +2263,10 @@ class Bassfit_Headless_Engine {
             'detalle'         => $detalle,
             'pedido'          => $pedido,
         );
-        file_put_contents( $audit_file, wp_json_encode( $existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE ) );
+        file_put_contents( $audit_file, wp_json_encode( $existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE ), LOCK_EX );
 
         // 3. Envío de correo de constancia al consumidor y al administrador
-        $subject = '[BASSFIT PERÚ] Constancia de Hoja de Reclamación Virtual N° ' . $codigo;
+        $subject = str_replace( array( "\r", "\n" ), '', '[BASSFIT PERÚ] Constancia de Hoja de Reclamación Virtual N° ' . $codigo );
         $message = "CONSTANCIA OFICIAL DE HOJA DE RECLAMACIÓN VIRTUAL - BASSFIT PERÚ\n"
                  . "================================================================\n"
                  . "Proveedor: BassFit S.A.C. | RUC: 20615866459\n"
@@ -2294,7 +2479,7 @@ class Bassfit_Headless_Engine {
                 foreach ( $terms as $term ) {
                     if ( 'uncategorized' !== $term->slug && 'sin-categorizar' !== $term->slug ) {
                         $cat_slug  = $term->slug;
-                        $cat_label = $term->name;
+                        $cat_label = html_entity_decode( (string) $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
                         break;
                     }
                 }
@@ -2544,23 +2729,9 @@ class Bassfit_Headless_Engine {
      * Obtiene la IP del cliente de forma segura para control de intentos en wp-login.php.
      */
     private function get_wp_login_client_ip() {
-        $candidates = array();
-        if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
-            $candidates[] = sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) );
-        }
-        if ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-            $parts = explode( ',', sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) );
-            if ( ! empty( $parts[0] ) ) {
-                $candidates[] = trim( $parts[0] );
-            }
-        }
-        if ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
-            $candidates[] = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
-        }
-        foreach ( $candidates as $ip ) {
-            if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-                return $ip;
-            }
+        $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '0.0.0.0';
+        if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+            return $ip;
         }
         return '0.0.0.0';
     }

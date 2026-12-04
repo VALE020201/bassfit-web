@@ -8,8 +8,8 @@
   <title>BASSFIT | Catálogo Oficial de Implementos y Entrenamientos</title>
   <meta name="description" content="Fitness sin límites de edad. Planes de fuerza, calistenia y entrenamiento personalizado 1 a 1, barras 8 en 1, fajas y equipamiento deportivo oficial en Perú." />
   <link rel="canonical" href="https://bassfitperu.com/" />
-  <link rel="icon" type="image/png" href="images/brand/favicon.png?v=1" />
-  <link rel="apple-touch-icon" href="images/brand/favicon.png?v=1" />
+  <link rel="icon" type="image/png" href="/images/brand/favicon.png?v=1" />
+  <link rel="apple-touch-icon" href="/images/brand/favicon.png?v=1" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="BASSFIT Perú" />
   <meta property="og:title" content="BASSFIT | Fitness sin límites de edad" />
@@ -90,7 +90,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/vendor/bassfit-tailwind.min.css?v=1" />
+  <link rel="stylesheet" href="/vendor/bassfit-tailwind.min.css?v=2" />
     <!-- Google Identity Services for Google Sign-In -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- React 18 & ReactDOM 18 (local same-origin) -->
@@ -142,7 +142,7 @@
 </head>
 
 <body class="bg-white text-[#0F172A] antialiased">
-  <div id="root"></div>
+  <div id="root"><main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif"><h1>BASSFIT Perú — Fitness sin límites de edad</h1><p>Tienda oficial de implementos deportivos, calistenia, entrenamiento funcional y asesoría personalizada en Perú.</p></main></div>
 
   <script>
 const { useState, useMemo, useEffect, useRef } = React;
@@ -3195,6 +3195,61 @@ function App() {
       .catch(function(){});
   }, []);
 
+  // Deep-linking por URL amigable (/product/<slug>, /product-category/<slug>, /tienda, /reclamaciones, etc.)
+  const deepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkHandledRef.current) return;
+    try {
+      const cleanPath = String(window.location.pathname || "/").replace(/\/+$/, "").toLowerCase() || "/";
+      if (cleanPath === "/" || cleanPath === "/index.html" || cleanPath === "/index.php") {
+        deepLinkHandledRef.current = true;
+        return;
+      }
+      if (cleanPath.startsWith("/product/")) {
+        const slug = cleanPath.replace("/product/", "").split("/")[0];
+        const prod = BASSFIT_PRODUCTS.find(p => String(p.slug || "").toLowerCase() === slug);
+        if (prod) {
+          setActiveTab("shop");
+          openProductModal(prod);
+          deepLinkHandledRef.current = true;
+        }
+      } else if (cleanPath.startsWith("/product-category/")) {
+        const catSlug = cleanPath.replace("/product-category/", "").split("/")[0];
+        if (catSlug) {
+          setSelectedCategory(catSlug);
+          setActiveTab("shop");
+          deepLinkHandledRef.current = true;
+        }
+      } else if (cleanPath === "/shop" || cleanPath === "/tienda") {
+        setActiveTab("shop");
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/asesorias") {
+        setActiveTab("asesorias");
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/vlogs" || cleanPath === "/aprende" || cleanPath === "/actividades") {
+        setActiveTab("vlogs");
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/contacto") {
+        setActiveTab("contacto");
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/reclamaciones") {
+        setIsLibroOpen(true);
+        deepLinkHandledRef.current = true;
+      } else if (cleanPath === "/cart" || cleanPath === "/carrito") {
+        setIsCartOpen(true);
+        deepLinkHandledRef.current = true;
+      } else {
+        const artSlug = cleanPath.replace(/^\//, "");
+        const art = EVERGREEN_ARTICLES.find(a => String(a.slug || "").toLowerCase() === artSlug);
+        if (art) {
+          setActiveTab("vlogs");
+          setSelectedArticle(art);
+          deepLinkHandledRef.current = true;
+        }
+      }
+    } catch (e) {}
+  }, [wcCatalogTick]);
+
   // ==========================================
   // CUSTOMER AUTH & PORTAL LOGIC
   // ==========================================
@@ -3827,11 +3882,13 @@ function App() {
     const activeUser = currentUser;
     const payload = {
       paymentMethod: selectedPaymentMethod,
+      idempotencyKey: getCheckoutIdempotencyKey(),
       items: cart.map(item => ({
         wcId: item.product.wcId,
         sku: item.product.sku,
         name: item.product.name,
-        quantity: item.quantity
+        quantity: item.quantity,
+        variant: item.variant ? item.variant.name : null
       })),
       customer: activeUser ? {
         fullName: activeUser.fullName,

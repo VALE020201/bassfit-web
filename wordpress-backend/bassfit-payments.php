@@ -182,14 +182,70 @@ class Bassfit_MercadoPago_Adapter implements Bassfit_Payment_Gateway_Adapter {
 
         $mode  = ( isset( $settings['mode'] ) && 'production' === $settings['mode'] ) ? 'production' : 'sandbox';
         $items = array();
+        $running_sum = 0.0;
         foreach ( $order->get_items() as $item ) {
             $qty = max( 1, (int) $item->get_quantity() );
+            $unit_price = round( (float) $item->get_total() / $qty, 2 );
             $items[] = array(
                 'title'       => $item->get_name(),
                 'quantity'    => $qty,
                 'currency_id' => 'PEN',
-                'unit_price'  => round( (float) $item->get_total() / $qty, 2 ),
+                'unit_price'  => $unit_price,
             );
+            $running_sum += $unit_price * $qty;
+        }
+        foreach ( $order->get_fees() as $fee ) {
+            $fee_amt = round( (float) $fee->get_total(), 2 );
+            if ( $fee_amt > 0 ) {
+                $items[] = array(
+                    'title'       => $fee->get_name() ?: 'Cargo adicional',
+                    'quantity'    => 1,
+                    'currency_id' => 'PEN',
+                    'unit_price'  => $fee_amt,
+                );
+                $running_sum += $fee_amt;
+            }
+        }
+        $tax_total = round( (float) $order->get_total_tax(), 2 );
+        if ( $tax_total > 0 ) {
+            $items[] = array(
+                'title'       => 'IGV (18% Perú)',
+                'quantity'    => 1,
+                'currency_id' => 'PEN',
+                'unit_price'  => $tax_total,
+            );
+            $running_sum += $tax_total;
+        }
+        $ship_total = round( (float) $order->get_shipping_total(), 2 );
+        if ( $ship_total > 0 ) {
+            $items[] = array(
+                'title'       => 'Envío',
+                'quantity'    => 1,
+                'currency_id' => 'PEN',
+                'unit_price'  => $ship_total,
+            );
+            $running_sum += $ship_total;
+        }
+        $order_total = round( (float) $order->get_total(), 2 );
+        $delta = round( $order_total - $running_sum, 2 );
+        if ( abs( $delta ) > 0.001 && abs( $delta ) <= 1.00 && ! empty( $items ) ) {
+            if ( $delta > 0 ) {
+                $items[] = array(
+                    'title'       => 'Ajuste por redondeo',
+                    'quantity'    => 1,
+                    'currency_id' => 'PEN',
+                    'unit_price'  => $delta,
+                );
+            } else {
+                $items = array(
+                    array(
+                        'title'       => 'Pedido Bassfit #PED-' . $order->get_id(),
+                        'quantity'    => 1,
+                        'currency_id' => 'PEN',
+                        'unit_price'  => $order_total,
+                    ),
+                );
+            }
         }
 
         $return_base = home_url( '/' );
@@ -228,6 +284,11 @@ class Bassfit_MercadoPago_Adapter implements Bassfit_Payment_Gateway_Adapter {
 
         if ( $code < 200 || $code >= 300 || empty( $url ) ) {
             return new WP_Error( 'bassfit_mp_session_err', 'Error Mercado Pago: ' . ( $body['message'] ?? 'No se pudo generar la preferencia de pago.' ), array( 'status' => 502 ) );
+        }
+
+        if ( ! empty( $body['id'] ) ) {
+            $order->update_meta_data( '_bassfit_mp_preference_id', sanitize_text_field( (string) $body['id'] ) );
+            $order->save();
         }
 
         return array(
@@ -318,6 +379,10 @@ class Bassfit_Culqi_Adapter implements Bassfit_Payment_Gateway_Adapter {
         if ( $code < 200 || $code >= 300 || empty( $body['id'] ) ) {
             return new WP_Error( 'bassfit_culqi_err', 'Error Culqi: ' . ( $body['user_message'] ?? ( $body['merchant_message'] ?? 'No se pudo iniciar la orden en Culqi.' ) ), array( 'status' => 502 ) );
         }
+
+        $order->update_meta_data( '_bassfit_culqi_order_id', sanitize_text_field( (string) $body['id'] ) );
+        $order->update_meta_data( '_bassfit_culqi_order_number', $order_payload['order_number'] );
+        $order->save();
 
         return array(
             'provider'     => 'culqi',
@@ -819,13 +884,26 @@ class Bassfit_Payments_Manager {
      * Aplica transición de estado segura e idempotente tras verificación auténtica del proveedor.
      */
     private function apply_verified_payment_state( WC_Order $order, $state, $tx_id, $provider_label, $reason = '' ) {
-        if ( '' !== $tx_id && $order->get_meta( '_bassfit_last_tx_id' ) === $tx_id && in_array( $order->get_status(), array( 'processing', 'completed' ), true ) ) {
+        $current_status = $order->get_status();
+        if ( in_array( $current_status, array( 'processing', 'completed', 'refunded' ), true ) ) {
+            if ( 'approved' === $state ) {
+                return array(
+                    'status' => 200,
+                    'body'   => array(
+                        'approved'   => true,
+                        'idempotent' => true,
+                        'summary'    => self::build_order_summary( $order ),
+                    ),
+                );
+            }
+            $order->add_order_note( sprintf( 'Webhook %s (%s / TX: %s) ignorado porque el pedido ya está en estado %s.', $provider_label, $state, $tx_id, $current_status ) );
+            $order->save();
             return array(
                 'status' => 200,
                 'body'   => array(
-                    'approved'   => true,
-                    'idempotent' => true,
-                    'summary'    => self::build_order_summary( $order ),
+                    'approved'          => true,
+                    'ignoredOutOfOrder' => true,
+                    'summary'           => self::build_order_summary( $order ),
                 ),
             );
         }
@@ -983,21 +1061,48 @@ class Bassfit_Payments_Manager {
         }
 
         if ( '' !== $culqi_oid ) {
+            $expected_culqi_oid = (string) $order->get_meta( '_bassfit_culqi_order_id', true );
+            if ( '' === $expected_culqi_oid || ! hash_equals( $expected_culqi_oid, $culqi_oid ) ) {
+                return array( 'status' => 403, 'body' => array( 'error' => 'La orden de Culqi no pertenece a este pedido.' ) );
+            }
+
             $resp = wp_remote_get( Bassfit_Culqi_Adapter::API_BASE . '/orders/' . rawurlencode( $culqi_oid ), array(
                 'timeout' => 20,
                 'headers' => array( 'Authorization' => 'Bearer ' . $s['secret_key'] ),
             ) );
-            if ( ! is_wp_error( $resp ) ) {
-                $body = json_decode( wp_remote_retrieve_body( $resp ), true );
-                $st   = strtolower( (string) ( $body['state'] ?? '' ) );
-                if ( 'paid' === $st ) {
-                    return $this->apply_verified_payment_state( $order, 'approved', $culqi_oid, 'Culqi' );
-                }
-                if ( 'expired' === $st || 'deleted' === $st ) {
-                    return $this->apply_verified_payment_state( $order, 'cancelled', $culqi_oid, 'Culqi' );
-                }
-                return $this->apply_verified_payment_state( $order, 'pending', $culqi_oid, 'Culqi' );
+            if ( is_wp_error( $resp ) ) {
+                return array( 'status' => 502, 'body' => array( 'error' => 'Error consultando la orden en Culqi.' ) );
             }
+
+            $http_code = wp_remote_retrieve_response_code( $resp );
+            $body      = json_decode( wp_remote_retrieve_body( $resp ), true );
+            if ( $http_code < 200 || $http_code >= 300 || ! is_array( $body ) ) {
+                return array( 'status' => 502, 'body' => array( 'error' => 'Respuesta inválida al consultar orden en Culqi.' ) );
+            }
+
+            $culqi_currency = strtoupper( (string) ( $body['currency_code'] ?? '' ) );
+            $culqi_amount   = (int) ( $body['amount'] ?? 0 );
+            $culqi_onum     = (string) ( $body['order_number'] ?? '' );
+            $expected_onum  = (string) $order->get_meta( '_bassfit_culqi_order_number', true );
+
+            if ( 'PEN' !== $culqi_currency || abs( $culqi_amount - $amount_cents ) > 5 ) {
+                return array( 'status' => 400, 'body' => array( 'error' => 'El monto o moneda de Culqi no coincide con el pedido.' ) );
+            }
+            if ( '' !== $expected_onum && '' !== $culqi_onum && ! hash_equals( $expected_onum, $culqi_onum ) ) {
+                return array( 'status' => 403, 'body' => array( 'error' => 'El número de orden de Culqi no coincide con el pedido.' ) );
+            }
+            if ( '' === $expected_onum && 0 !== strpos( $culqi_onum, 'PED-' . $order->get_id() . '-' ) ) {
+                return array( 'status' => 403, 'body' => array( 'error' => 'El número de orden de Culqi no pertenece al pedido.' ) );
+            }
+
+            $st = strtolower( (string) ( $body['state'] ?? '' ) );
+            if ( 'paid' === $st ) {
+                return $this->apply_verified_payment_state( $order, 'approved', $culqi_oid, 'Culqi' );
+            }
+            if ( 'expired' === $st || 'deleted' === $st ) {
+                return $this->apply_verified_payment_state( $order, 'cancelled', $culqi_oid, 'Culqi' );
+            }
+            return $this->apply_verified_payment_state( $order, 'pending', $culqi_oid, 'Culqi' );
         }
 
         return array( 'status' => 400, 'body' => array( 'error' => 'Falta tokenId o culqiOrderId.' ) );
@@ -1116,6 +1221,14 @@ class Bassfit_Payments_Manager {
                     'payment.cancelled' => 'cancelled',
                 );
                 $st  = $map[ sanitize_text_field( $ev['eventType'] ?? '' ) ] ?? 'failed';
+                if ( 'approved' === $st ) {
+                    if ( isset( $ev['currency'] ) && 'PEN' !== strtoupper( (string) $ev['currency'] ) ) {
+                        return new WP_REST_Response( array( 'error' => 'Moneda inválida en webhook.' ), 400 );
+                    }
+                    if ( isset( $ev['amount'] ) && abs( (float) $ev['amount'] - (float) $order->get_total() ) > 0.05 ) {
+                        return new WP_REST_Response( array( 'error' => 'Monto inválido en webhook.' ), 400 );
+                    }
+                }
                 $res = $this->apply_verified_payment_state( $order, $st, sanitize_text_field( $ev['transactionId'] ?? '' ), strtoupper( $provider ) );
                 return new WP_REST_Response( $res['body'], $res['status'] );
             }
