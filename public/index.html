@@ -2643,11 +2643,16 @@ function App() {
     } catch (e) {}
   }, []);
   const headerLogoRef = React.useRef(null);
+  const introCanvasRef = React.useRef(null);
   const [introPhase, setIntroPhase] = useState(() => activeTab === "home" ? "show" : "done");
   const [logoFlyTarget, setLogoFlyTarget] = useState(null);
   useEffect(() => {
     if (introPhase !== "show") return;
+    let cancelled = false;
+    let rafId = 0;
+    let holdTimer = 0;
     const triggerFly = () => {
+      if (cancelled) return;
       let rect = headerLogoRef.current ? headerLogoRef.current.getBoundingClientRect() : null;
       if (!rect || rect.width === 0) {
         rect = { left: 24, top: 12, width: 79, height: 56 };
@@ -2656,9 +2661,50 @@ function App() {
       setIntroPhase(prev => prev === "show" ? "fly" : prev);
     };
     window.__bfTriggerLogoFly = triggerFly;
-    const t1 = setTimeout(triggerFly, 5500);
+    const safetyTimer = setTimeout(triggerFly, 9000);
+
+    const sprite = new Image();
+    sprite.decoding = "async";
+    sprite.onerror = () => triggerFly();
+    sprite.onload = () => {
+      if (cancelled) return;
+      const startPlay = () => {
+        if (cancelled) return;
+        const startTs = performance.now();
+        const totalMs = 3800;
+        const step = now => {
+          if (cancelled) return;
+          const elapsed = now - startTs;
+          const frame = Math.min(63, Math.floor((elapsed / totalMs) * 64));
+          const canvas = introCanvasRef.current;
+          if (canvas) {
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              ctx.clearRect(0, 0, 450, 253);
+              ctx.drawImage(sprite, (frame % 8) * 450, Math.floor(frame / 8) * 253, 450, 253, 0, 0, 450, 253);
+            }
+          }
+          if (elapsed < totalMs) {
+            rafId = requestAnimationFrame(step);
+          } else {
+            holdTimer = setTimeout(triggerFly, 450);
+          }
+        };
+        rafId = requestAnimationFrame(step);
+      };
+      if (sprite.decode) {
+        sprite.decode().then(startPlay, startPlay);
+      } else {
+        startPlay();
+      }
+    };
+    sprite.src = "images/brand/logo_bass_sprite.webp";
+
     return () => {
-      clearTimeout(t1);
+      cancelled = true;
+      clearTimeout(safetyTimer);
+      clearTimeout(holdTimer);
+      if (rafId) cancelAnimationFrame(rafId);
       if (window.__bfTriggerLogoFly === triggerFly) delete window.__bfTriggerLogoFly;
     };
   }, [introPhase]);
@@ -4737,20 +4783,12 @@ function App() {
     className: "min-h-screen bg-white text-[#0F172A] flex flex-col font-sans selection:bg-[#FF5500] selection:text-white"
   }, introPhase !== "done" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: `fixed inset-0 z-[100] bg-white transition-opacity duration-700 pointer-events-none ${introPhase === "fly" ? "opacity-0" : "opacity-100"}`
-  }), /*#__PURE__*/React.createElement("img", {
-    src: "images/brand/logo_bass.webp",
-    alt: "Bassfit Perú",
-    decoding: "sync",
-    loading: "eager",
-    onLoad: () => {
-      setTimeout(() => {
-        if (window.__bfTriggerLogoFly) window.__bfTriggerLogoFly();
-      }, 4350);
-    },
-    onError: () => {
-      if (window.__bfTriggerLogoFly) window.__bfTriggerLogoFly();
-    },
-    className: "fixed z-[101] object-contain pointer-events-none transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]",
+  }), /*#__PURE__*/React.createElement("canvas", {
+    ref: introCanvasRef,
+    width: 450,
+    height: 253,
+    "aria-label": "Bassfit Perú",
+    className: "fixed z-[101] pointer-events-none transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]",
     style: introPhase === "fly" && logoFlyTarget ? {
       left: `${logoFlyTarget.left}px`,
       top: `${logoFlyTarget.top}px`,
@@ -4761,6 +4799,7 @@ function App() {
       left: "50%",
       top: "50%",
       width: "min(460px, 92vw)",
+      aspectRatio: "450 / 253",
       height: "auto",
       transform: "translate(-50%, -50%)"
     }
