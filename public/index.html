@@ -90,7 +90,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/vendor/bassfit-tailwind.min.css?v=4" />
+  <link rel="stylesheet" href="/vendor/bassfit-tailwind.min.css?v=5" />
     <!-- Google Identity Services for Google Sign-In -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- React 18 & ReactDOM 18 (local same-origin) -->
@@ -2647,15 +2647,20 @@ function App() {
   const [logoFlyTarget, setLogoFlyTarget] = useState(null);
   useEffect(() => {
     if (introPhase !== "show") return;
-    const t1 = setTimeout(() => {
+    const triggerFly = () => {
       let rect = headerLogoRef.current ? headerLogoRef.current.getBoundingClientRect() : null;
       if (!rect || rect.width === 0) {
         rect = { left: 24, top: 12, width: 79, height: 56 };
       }
       setLogoFlyTarget({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-      setIntroPhase("fly");
-    }, 850);
-    return () => clearTimeout(t1);
+      setIntroPhase(prev => prev === "show" ? "fly" : prev);
+    };
+    window.__bfTriggerLogoFly = triggerFly;
+    const t1 = setTimeout(triggerFly, 6000);
+    return () => {
+      clearTimeout(t1);
+      if (window.__bfTriggerLogoFly === triggerFly) delete window.__bfTriggerLogoFly;
+    };
   }, [introPhase]);
   useEffect(() => {
     if (introPhase !== "fly") return;
@@ -4731,12 +4736,29 @@ function App() {
   return /*#__PURE__*/React.createElement("div", {
     className: "min-h-screen bg-white text-[#0F172A] flex flex-col font-sans selection:bg-[#FF5500] selection:text-white"
   }, introPhase !== "done" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: `fixed inset-0 z-[100] bg-white/95 backdrop-blur-md transition-opacity duration-700 pointer-events-none ${introPhase === "fly" ? "opacity-0" : "opacity-100"}`
-  }), /*#__PURE__*/React.createElement("img", {
-    src: "images/brand/logo_bassfit_peru.png?v=2",
-    alt: "Bassfit Perú",
+    className: `fixed inset-0 z-[100] bg-white transition-opacity duration-700 pointer-events-none ${introPhase === "fly" ? "opacity-0" : "opacity-100"}`
+  }), /*#__PURE__*/React.createElement("video", {
+    src: "images/brand/logo_bass.mp4",
+    autoPlay: true,
+    muted: true,
+    playsInline: true,
+    preload: "auto",
+    "aria-label": "Bassfit Perú",
+    onEnded: () => {
+      setTimeout(() => {
+        if (window.__bfTriggerLogoFly) window.__bfTriggerLogoFly();
+      }, 350);
+    },
+    onError: () => {
+      if (window.__bfTriggerLogoFly) window.__bfTriggerLogoFly();
+    },
     className: "fixed z-[101] object-contain pointer-events-none transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]",
-    style: introPhase === "fly" && logoFlyTarget ? {
+    style: Object.assign({
+      mixBlendMode: "multiply",
+      filter: "brightness(1.14) contrast(1.16)",
+      WebkitMaskImage: "radial-gradient(ellipse 90% 86% at center, black 66%, transparent 100%)",
+      maskImage: "radial-gradient(ellipse 90% 86% at center, black 66%, transparent 100%)"
+    }, introPhase === "fly" && logoFlyTarget ? {
       left: `${logoFlyTarget.left}px`,
       top: `${logoFlyTarget.top}px`,
       width: `${logoFlyTarget.width}px`,
@@ -4745,10 +4767,10 @@ function App() {
     } : {
       left: "50%",
       top: "50%",
-      width: "min(360px, 72vw)",
+      width: "min(460px, 86vw)",
       height: "auto",
       transform: "translate(-50%, -50%)"
-    }
+    })
   })), toastMessage && /*#__PURE__*/React.createElement("div", {
     className: "fixed bottom-24 sm:bottom-6 left-4 sm:left-6 z-50 bg-[#0F172A] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-2 border border-slate-700 animate-bounce"
   }, /*#__PURE__*/React.createElement("span", {
@@ -5329,7 +5351,7 @@ function App() {
   "aria-label": `Ir a diapositiva ${idx + 1}`,
   className: `transition-all duration-300 rounded-full cursor-pointer border border-black/10 ${heroSlide === idx ? "w-7 sm:w-9 h-2 sm:h-2.5 bg-[#FF5500] shadow-sm" : "w-2 sm:w-2.5 h-2 sm:h-2.5 bg-slate-300/90 hover:bg-slate-400"}`
 })))), /*#__PURE__*/React.createElement("section", {
-  className: "bg-slate-900 border-b border-slate-800 text-white py-5 px-4 sm:px-6"
+  className: "bf-hide-mobile-bar bg-slate-900 border-b border-slate-800 text-white py-5 px-4 sm:px-6"
 }, /*#__PURE__*/React.createElement("div", {
   className: "max-w-7xl mx-auto pr-14 sm:pr-20 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
 }, /*#__PURE__*/React.createElement("div", {
@@ -5364,7 +5386,7 @@ function App() {
   className: "text-xs font-black uppercase tracking-wider text-white"
 }, "Comunidad Activa"), /*#__PURE__*/React.createElement("p", {
   className: "text-[11px] text-slate-400 mt-0.5 leading-snug"
-}, "Masterclasses y entrenamientos grupales")))))), /*#__PURE__*/React.createElement("section", {
+}, "Masterclasses y entrenamientos grupales"))))), /*#__PURE__*/React.createElement("div", { className: "bf-hero-fade", "aria-hidden": "true" })), /*#__PURE__*/React.createElement("section", {
   id: "programas-entrenamiento",
   className: "max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12"
 }, /*#__PURE__*/React.createElement("div", {
