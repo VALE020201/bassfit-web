@@ -2656,7 +2656,7 @@ function App() {
       setIntroPhase(prev => prev === "show" ? "fly" : prev);
     };
     window.__bfTriggerLogoFly = triggerFly;
-    const t1 = setTimeout(triggerFly, 6000);
+    const t1 = setTimeout(triggerFly, 5500);
     return () => {
       clearTimeout(t1);
       if (window.__bfTriggerLogoFly === triggerFly) delete window.__bfTriggerLogoFly;
@@ -4737,28 +4737,21 @@ function App() {
     className: "min-h-screen bg-white text-[#0F172A] flex flex-col font-sans selection:bg-[#FF5500] selection:text-white"
   }, introPhase !== "done" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
     className: `fixed inset-0 z-[100] bg-white transition-opacity duration-700 pointer-events-none ${introPhase === "fly" ? "opacity-0" : "opacity-100"}`
-  }), /*#__PURE__*/React.createElement("video", {
-    src: "images/brand/logo_bass.mp4",
-    autoPlay: true,
-    muted: true,
-    playsInline: true,
-    preload: "auto",
-    "aria-label": "Bassfit Perú",
-    onEnded: () => {
+  }), /*#__PURE__*/React.createElement("img", {
+    src: "images/brand/logo_bass.webp",
+    alt: "Bassfit Perú",
+    decoding: "sync",
+    loading: "eager",
+    onLoad: () => {
       setTimeout(() => {
         if (window.__bfTriggerLogoFly) window.__bfTriggerLogoFly();
-      }, 350);
+      }, 4350);
     },
     onError: () => {
       if (window.__bfTriggerLogoFly) window.__bfTriggerLogoFly();
     },
     className: "fixed z-[101] object-contain pointer-events-none transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]",
-    style: Object.assign({
-      mixBlendMode: "multiply",
-      filter: "brightness(1.14) contrast(1.16)",
-      WebkitMaskImage: "radial-gradient(ellipse 90% 86% at center, black 66%, transparent 100%)",
-      maskImage: "radial-gradient(ellipse 90% 86% at center, black 66%, transparent 100%)"
-    }, introPhase === "fly" && logoFlyTarget ? {
+    style: introPhase === "fly" && logoFlyTarget ? {
       left: `${logoFlyTarget.left}px`,
       top: `${logoFlyTarget.top}px`,
       width: `${logoFlyTarget.width}px`,
@@ -4767,10 +4760,10 @@ function App() {
     } : {
       left: "50%",
       top: "50%",
-      width: "min(460px, 86vw)",
+      width: "min(460px, 92vw)",
       height: "auto",
       transform: "translate(-50%, -50%)"
-    })
+    }
   })), toastMessage && /*#__PURE__*/React.createElement("div", {
     className: "fixed bottom-24 sm:bottom-6 left-4 sm:left-6 z-50 bg-[#0F172A] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-2 border border-slate-700 animate-bounce"
   }, /*#__PURE__*/React.createElement("span", {
