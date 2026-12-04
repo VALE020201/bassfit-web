@@ -868,13 +868,19 @@ class Bassfit_Customer_Auth {
 
         if ( null !== $first_name && '' !== $first_name ) {
             update_user_meta( $user->ID, 'first_name', $first_name );
+            update_user_meta( $user->ID, 'billing_first_name', $first_name );
+            update_user_meta( $user->ID, 'shipping_first_name', $first_name );
         }
         if ( null !== $last_name ) {
             update_user_meta( $user->ID, 'last_name', $last_name );
+            update_user_meta( $user->ID, 'billing_last_name', $last_name );
+            update_user_meta( $user->ID, 'shipping_last_name', $last_name );
         }
         if ( null !== $phone ) {
             update_user_meta( $user->ID, 'billing_phone', $phone );
+            update_user_meta( $user->ID, 'shipping_phone', $phone );
         }
+        update_user_meta( $user->ID, 'billing_email', $user->user_email );
 
         // Datos de dirección de entrega para agilizar compras
         if ( isset( $data['deliveryAddress'] ) && is_array( $data['deliveryAddress'] ) ) {
@@ -887,10 +893,18 @@ class Bassfit_Customer_Auth {
                 'province'   => sanitize_text_field( $addr['province'] ?? 'Lima' ),
                 'reference'  => sanitize_text_field( $addr['reference'] ?? '' ),
             );
+            $city_val = $clean_addr['district'] ?: $clean_addr['city'];
             update_user_meta( $user->ID, '_bassfit_delivery_address', $clean_addr );
             update_user_meta( $user->ID, 'billing_address_1', $clean_addr['address'] );
-            update_user_meta( $user->ID, 'billing_city', $clean_addr['district'] ?: $clean_addr['city'] );
+            update_user_meta( $user->ID, 'billing_address_2', $clean_addr['reference'] );
+            update_user_meta( $user->ID, 'billing_city', $city_val );
             update_user_meta( $user->ID, 'billing_state', $clean_addr['department'] );
+            update_user_meta( $user->ID, 'billing_country', 'PE' );
+            update_user_meta( $user->ID, 'shipping_address_1', $clean_addr['address'] );
+            update_user_meta( $user->ID, 'shipping_address_2', $clean_addr['reference'] );
+            update_user_meta( $user->ID, 'shipping_city', $city_val );
+            update_user_meta( $user->ID, 'shipping_state', $clean_addr['department'] );
+            update_user_meta( $user->ID, 'shipping_country', 'PE' );
             update_user_meta( $user->ID, '_bassfit_delivery_reference', $clean_addr['reference'] );
         }
 

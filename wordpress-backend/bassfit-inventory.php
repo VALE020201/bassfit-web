@@ -44,10 +44,11 @@ class Bassfit_Inventory {
         add_action( 'woocommerce_order_status_refunded', array( __CLASS__, 'restore_on_refunded' ), 5 );
 
         // Configuración y ejecución de la cancelación automática a los 20 minutos (liberación de stock por falta de pago).
+        add_filter( 'cron_schedules', array( __CLASS__, 'register_cron_schedule' ) );
         add_filter( 'woocommerce_cancel_unpaid_order', array( __CLASS__, 'filter_cancel_unpaid_order' ), 10, 2 );
         add_action( 'bassfit_cancel_expired_unpaid_orders_event', array( __CLASS__, 'run_expired_orders_cleanup' ) );
         add_action( 'init', array( __CLASS__, 'maybe_schedule_cleanup_cron' ), 35 );
-        add_action( 'template_redirect', array( __CLASS__, 'maybe_opportunistic_cleanup' ), 5 );
+        add_action( 'template_redirect', array( __CLASS__, 'maybe_opportunistic_cleanup' ), 0 );
         add_action( 'admin_init', array( __CLASS__, 'maybe_opportunistic_cleanup' ), 5 );
 
         // Panel administrativo.
@@ -220,6 +221,53 @@ class Bassfit_Inventory {
     }
 
     /**
+     * Construye la respuesta oficial del pedido desde WooCommerce (única fuente de verdad).
+     */
+    private static function build_order_response_payload( WC_Order $order, $idempotent_replay = false ) {
+        $order_id = $order->get_id();
+        $lines    = array();
+        foreach ( $order->get_items() as $item ) {
+            $p   = $item->get_product();
+            $qty = (int) $item->get_quantity();
+            $var = $item->get_meta( 'Variedad', true );
+            $lines[] = array(
+                'wcId'      => $p ? $p->get_id() : 0,
+                'sku'       => $p ? $p->get_sku() : '',
+                'name'      => $item->get_name(),
+                'variant'   => is_string( $var ) ? $var : '',
+                'quantity'  => $qty,
+                'unitPrice' => $qty > 0 ? round( (float) $item->get_total() / $qty, 2 ) : 0,
+                'lineTotal' => round( (float) $item->get_total(), 2 ),
+                'stockLeft' => $p ? (int) wc_get_product( $p->get_id() )->get_stock_quantity() : null,
+            );
+        }
+
+        $igv_total = (float) $order->get_total_tax();
+        if ( $igv_total <= 0 ) {
+            foreach ( $order->get_fees() as $fee ) {
+                if ( false !== stripos( (string) $fee->get_name(), 'IGV' ) ) {
+                    $igv_total += (float) $fee->get_total();
+                }
+            }
+        }
+
+        return array(
+            'status' => 200,
+            'body'   => array(
+                'success'          => true,
+                'orderId'          => $order_id,
+                'orderNumber'      => (string) $order->get_order_number(),
+                'subtotal'         => round( (float) $order->get_subtotal(), 2 ),
+                'tax'              => round( $igv_total, 2 ),
+                'total'            => round( (float) $order->get_total(), 2 ),
+                'currency'         => 'PEN',
+                'idempotentReplay' => (bool) $idempotent_replay,
+                'items'            => $lines,
+            ),
+        );
+    }
+
+    /**
      * @param array    $data              Cuerpo JSON recibido.
      * @param callable $is_consultative   Callback que indica si un producto es de venta consultiva.
      */
@@ -233,9 +281,33 @@ class Bassfit_Inventory {
             return self::error( 400, 'invalid_request', 'Solicitud no válida.' );
         }
 
+        // Validación de clave de idempotencia (si se envía).
+        $idem_key = '';
+        if ( isset( $data['idempotencyKey'] ) && '' !== trim( (string) $data['idempotencyKey'] ) ) {
+            $idem_key = trim( (string) $data['idempotencyKey'] );
+            if ( ! preg_match( '/^[a-zA-Z0-9_-]{12,80}$/', $idem_key ) ) {
+                return self::error( 400, 'invalid_idempotency_key', 'Clave de intento de compra no válida.' );
+            }
+        }
+
         $items = ( isset( $data['items'] ) && is_array( $data['items'] ) ) ? $data['items'] : array();
         if ( empty( $items ) || count( $items ) > 60 ) {
             return self::error( 400, 'empty_cart', 'El carrito está vacío o no es válido.' );
+        }
+
+        if ( '' !== $idem_key ) {
+            $cached_order_id = (int) get_transient( 'bf_idem_' . md5( $idem_key ) );
+            if ( $cached_order_id > 0 ) {
+                $existing_order = wc_get_order( $cached_order_id );
+                if ( $existing_order instanceof WC_Order ) {
+                    $st         = $existing_order->get_status();
+                    $expires_at = (int) $existing_order->get_meta( '_bassfit_hold_expires_at', true );
+                    $not_expired = ( ! $expires_at || time() < $expires_at || ! in_array( $st, array( 'on-hold', 'pending' ), true ) );
+                    if ( ! in_array( $st, array( 'cancelled', 'failed', 'trash' ), true ) && $not_expired ) {
+                        return self::build_order_response_payload( $existing_order, true );
+                    }
+                }
+            }
         }
 
         if ( self::rate_limited() ) {
@@ -305,12 +377,26 @@ class Bassfit_Inventory {
             $products[ $pid ] = $product;
         }
 
-        // 3. Sección crítica: verificar stock real y descontar dentro de un bloqueo exclusivo.
+        // 3. Sección crítica: verificar idempotencia, stock real y descontar dentro de un bloqueo exclusivo.
         if ( ! self::acquire_lock( 10 ) ) {
             return self::error( 503, 'busy', 'La tienda está procesando otros pedidos. Intenta nuevamente en unos segundos.' );
         }
 
         try {
+            if ( '' !== $idem_key ) {
+                $cached_order_id = (int) get_transient( 'bf_idem_' . md5( $idem_key ) );
+                if ( $cached_order_id > 0 ) {
+                    $existing_order = wc_get_order( $cached_order_id );
+                    if ( $existing_order instanceof WC_Order ) {
+                        $st          = $existing_order->get_status();
+                        $expires_at  = (int) $existing_order->get_meta( '_bassfit_hold_expires_at', true );
+                        $not_expired = ( ! $expires_at || time() < $expires_at || ! in_array( $st, array( 'on-hold', 'pending' ), true ) );
+                        if ( ! in_array( $st, array( 'cancelled', 'failed', 'trash' ), true ) && $not_expired ) {
+                            return self::build_order_response_payload( $existing_order, true );
+                        }
+                    }
+                }
+            }
             $problems = array();
             foreach ( $requested as $pid => $r ) {
                 $stock = self::read_stock_fresh( $pid );
@@ -339,16 +425,6 @@ class Bassfit_Inventory {
                 }
             }
 
-            if ( ! empty( $data['customer'] ) && is_array( $data['customer'] ) ) {
-                $c = $data['customer'];
-                $order->set_billing_first_name( sanitize_text_field( $c['fullName'] ?? '' ) );
-                $order->set_billing_email( sanitize_email( $c['email'] ?? '' ) );
-                $order->set_billing_phone( sanitize_text_field( $c['phone'] ?? '' ) );
-                $order->set_billing_address_1( sanitize_text_field( $c['address'] ?? '' ) );
-                $order->set_billing_city( sanitize_text_field( $c['city'] ?? 'Lima' ) );
-                $order->set_billing_country( 'PE' );
-            }
-
             // Asociar automáticamente el pedido al cliente autenticado si tiene sesión activa
             $auth_customer = null;
             if ( class_exists( 'Bassfit_Customer_Auth' ) ) {
@@ -359,21 +435,119 @@ class Bassfit_Inventory {
                     $auth_customer = Bassfit_Customer_Auth::get_current_customer();
                 }
             }
-            if ( $auth_customer && $auth_customer instanceof WP_User ) {
+
+            $c = ( ! empty( $data['customer'] ) && is_array( $data['customer'] ) ) ? $data['customer'] : array();
+            $profile_addr = ( $auth_customer instanceof WP_User ) ? get_user_meta( $auth_customer->ID, '_bassfit_delivery_address', true ) : array();
+            if ( ! is_array( $profile_addr ) ) {
+                $profile_addr = array();
+            }
+
+            $first_name = sanitize_text_field( $c['firstName'] ?? '' );
+            $last_name  = sanitize_text_field( $c['lastName'] ?? '' );
+            $full_name  = sanitize_text_field( $c['fullName'] ?? '' );
+            if ( $auth_customer instanceof WP_User ) {
                 $order->set_customer_id( $auth_customer->ID );
-                if ( empty( $order->get_billing_email() ) ) {
-                    $order->set_billing_email( $auth_customer->user_email );
+                if ( '' === $first_name ) {
+                    $first_name = sanitize_text_field( (string) get_user_meta( $auth_customer->ID, 'first_name', true ) );
                 }
-                if ( empty( $order->get_billing_first_name() ) ) {
-                    $order->set_billing_first_name( get_user_meta( $auth_customer->ID, 'first_name', true ) ?: $auth_customer->display_name );
-                    $order->set_billing_last_name( get_user_meta( $auth_customer->ID, 'last_name', true ) ?: '' );
+                if ( '' === $last_name ) {
+                    $last_name = sanitize_text_field( (string) get_user_meta( $auth_customer->ID, 'last_name', true ) );
                 }
-                if ( empty( $order->get_billing_phone() ) ) {
-                    $order->set_billing_phone( get_user_meta( $auth_customer->ID, 'billing_phone', true ) ?: '' );
+            }
+            if ( '' === $first_name && '' !== $full_name ) {
+                $parts      = preg_split( '/\s+/', trim( $full_name ), 2 );
+                $first_name = $parts[0] ?? '';
+                if ( '' === $last_name && ! empty( $parts[1] ) ) {
+                    $last_name = $parts[1];
                 }
+            }
+            if ( '' === $first_name && $auth_customer instanceof WP_User ) {
+                $first_name = sanitize_text_field( (string) $auth_customer->display_name );
+            }
+
+            $email = sanitize_email( $c['email'] ?? '' );
+            if ( '' === $email && $auth_customer instanceof WP_User ) {
+                $email = sanitize_email( (string) $auth_customer->user_email );
+            }
+
+            $phone = sanitize_text_field( $c['phone'] ?? '' );
+            if ( '' === $phone && $auth_customer instanceof WP_User ) {
+                $phone = sanitize_text_field( (string) get_user_meta( $auth_customer->ID, 'billing_phone', true ) );
+            }
+
+            $address_1 = sanitize_text_field( $c['address'] ?? '' );
+            if ( '' === $address_1 ) {
+                $address_1 = sanitize_text_field( (string) ( $profile_addr['address'] ?? ( $auth_customer instanceof WP_User ? get_user_meta( $auth_customer->ID, 'billing_address_1', true ) : '' ) ) );
+            }
+
+            $reference = sanitize_text_field( $c['reference'] ?? '' );
+            if ( '' === $reference ) {
+                $reference = sanitize_text_field( (string) ( $profile_addr['reference'] ?? ( $auth_customer instanceof WP_User ? get_user_meta( $auth_customer->ID, '_bassfit_delivery_reference', true ) : '' ) ) );
+            }
+
+            $district = sanitize_text_field( $c['district'] ?? '' );
+            if ( '' === $district ) {
+                $district = sanitize_text_field( (string) ( $profile_addr['district'] ?? '' ) );
+            }
+
+            $city = sanitize_text_field( $c['city'] ?? '' );
+            if ( '' === $city ) {
+                $city = $district ?: sanitize_text_field( (string) ( $profile_addr['city'] ?? ( $auth_customer instanceof WP_User ? get_user_meta( $auth_customer->ID, 'billing_city', true ) : '' ) ) );
+            }
+            if ( '' === $city ) {
+                $city = 'Lima';
+            }
+
+            $department = sanitize_text_field( $c['department'] ?? '' );
+            if ( '' === $department ) {
+                $department = sanitize_text_field( (string) ( $profile_addr['department'] ?? ( $auth_customer instanceof WP_User ? get_user_meta( $auth_customer->ID, 'billing_state', true ) : '' ) ) );
+            }
+
+            if ( '' !== $first_name || '' !== $last_name || '' !== $email || '' !== $phone || '' !== $address_1 || '' !== $reference || '' !== $city || '' !== $department ) {
+                $order->set_billing_first_name( $first_name );
+                $order->set_billing_last_name( $last_name );
+                $order->set_billing_email( $email );
+                $order->set_billing_phone( $phone );
+                $order->set_billing_address_1( $address_1 );
+                if ( '' !== $reference ) {
+                    $order->set_billing_address_2( $reference );
+                }
+                $order->set_billing_city( $city );
+                if ( '' !== $department ) {
+                    $order->set_billing_state( $department );
+                }
+                $order->set_billing_country( 'PE' );
+
+                $order->set_shipping_first_name( $first_name );
+                $order->set_shipping_last_name( $last_name );
+                if ( method_exists( $order, 'set_shipping_phone' ) ) {
+                    $order->set_shipping_phone( $phone );
+                }
+                $order->set_shipping_address_1( $address_1 );
+                if ( '' !== $reference ) {
+                    $order->set_shipping_address_2( $reference );
+                }
+                $order->set_shipping_city( $city );
+                if ( '' !== $department ) {
+                    $order->set_shipping_state( $department );
+                }
+                $order->set_shipping_country( 'PE' );
             }
 
             $order->calculate_totals();
+            // Si WooCommerce tiene impuestos desactivados (tax = 0), registrar el IGV (18% Perú) como cargo oficial del pedido para alinear WhatsApp, WooCommerce y pasarelas.
+            if ( (float) $order->get_total_tax() <= 0 && (float) $order->get_subtotal() > 0 && empty( $order->get_fees() ) && class_exists( 'WC_Order_Item_Fee' ) ) {
+                $igv_amount = round( (float) $order->get_subtotal() * 0.18, 2 );
+                if ( $igv_amount > 0 ) {
+                    $fee = new WC_Order_Item_Fee();
+                    $fee->set_name( 'IGV (18% Perú)' );
+                    $fee->set_tax_status( 'none' );
+                    $fee->set_amount( $igv_amount );
+                    $fee->set_total( $igv_amount );
+                    $order->add_item( $fee );
+                    $order->calculate_totals( false );
+                }
+            }
             $order->save();
             $order_id = $order->get_id();
 
@@ -385,37 +559,21 @@ class Bassfit_Inventory {
             $order = wc_get_order( $order_id );
             $hold_minutes = max( 1, (int) get_option( 'bassfit_inventory_hold_minutes', self::DEFAULT_HOLD_MINS ) );
             $order->update_meta_data( '_bassfit_hold_expires_at', time() + ( $hold_minutes * MINUTE_IN_SECONDS ) );
+            if ( '' !== $idem_key ) {
+                $order->update_meta_data( '_bassfit_idempotency_key', $idem_key );
+            }
             $order->save();
+
+            if ( '' !== $idem_key ) {
+                set_transient( 'bf_idem_' . md5( $idem_key ), $order_id, $hold_minutes * MINUTE_IN_SECONDS );
+            }
 
             $order->update_status(
                 'on-hold',
                 sprintf( 'Pedido web #%d generado. Se reservaron las unidades del inventario durante una ventana de %d minutos. Si el pago no es verificado antes de vencer el plazo, el pedido se cancelará automáticamente y las unidades regresarán al stock disponible.', $order_id, $hold_minutes )
             );
 
-            $lines = array();
-            foreach ( $order->get_items() as $item ) {
-                $p   = $item->get_product();
-                $qty = (int) $item->get_quantity();
-                $lines[] = array(
-                    'wcId'      => $p ? $p->get_id() : 0,
-                    'sku'       => $p ? $p->get_sku() : '',
-                    'name'      => $item->get_name(),
-                    'quantity'  => $qty,
-                    'unitPrice' => $qty > 0 ? round( (float) $item->get_total() / $qty, 2 ) : 0,
-                    'lineTotal' => round( (float) $item->get_total(), 2 ),
-                    'stockLeft' => $p ? (int) wc_get_product( $p->get_id() )->get_stock_quantity() : null,
-                );
-            }
-
-            return array(
-                'status' => 200,
-                'body'   => array(
-                    'success' => true,
-                    'orderId' => $order_id,
-                    'total'   => (float) $order->get_total(),
-                    'items'   => $lines,
-                ),
-            );
+            return self::build_order_response_payload( $order, false );
         } finally {
             self::$context = null;
             self::release_lock();
@@ -557,9 +715,19 @@ class Bassfit_Inventory {
         return $should_cancel;
     }
 
+    public static function register_cron_schedule( $schedules ) {
+        if ( ! isset( $schedules['bassfit_every_5_minutes'] ) ) {
+            $schedules['bassfit_every_5_minutes'] = array(
+                'interval' => 5 * MINUTE_IN_SECONDS,
+                'display'  => 'Cada 5 minutos (Bassfit Inventario)',
+            );
+        }
+        return $schedules;
+    }
+
     public static function maybe_schedule_cleanup_cron() {
         if ( ! wp_next_scheduled( 'bassfit_cancel_expired_unpaid_orders_event' ) ) {
-            wp_schedule_event( time(), 'every_minute_or_hourly', 'bassfit_cancel_expired_unpaid_orders_event' );
+            wp_schedule_event( time(), 'bassfit_every_5_minutes', 'bassfit_cancel_expired_unpaid_orders_event' );
         }
     }
 
@@ -585,15 +753,13 @@ class Bassfit_Inventory {
             return;
         }
         $hold_mins = self::hold_minutes();
-        $cutoff    = time() - ( $hold_mins * MINUTE_IN_SECONDS );
 
         // 1. Buscar pedidos generados desde la web que sigan 'on-hold' o 'pending'
         $orders = wc_get_orders( array(
-            'limit'        => 30,
-            'status'       => array( 'on-hold', 'pending' ),
-            'created_via'  => 'bassfit-web',
-            'date_created' => '<' . ( $cutoff + 30 ), // con margen pequeño
-            'return'       => 'objects',
+            'limit'       => 50,
+            'status'      => array( 'on-hold', 'pending' ),
+            'created_via' => 'bassfit-web',
+            'return'      => 'objects',
         ) );
 
         if ( empty( $orders ) ) {
@@ -645,18 +811,21 @@ class Bassfit_Inventory {
         }
         check_admin_referer( 'bassfit_inventory_update' );
 
-        $pid     = isset( $_POST['product_id'] ) ? absint( $_POST['product_id'] ) : 0;
-        $mode    = isset( $_POST['mode'] ) ? sanitize_key( $_POST['mode'] ) : 'set';
-        $qty_raw = isset( $_POST['qty'] ) ? trim( (string) wp_unslash( $_POST['qty'] ) ) : '';
-        $note    = isset( $_POST['note'] ) ? sanitize_text_field( wp_unslash( $_POST['note'] ) ) : '';
-        $back    = wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=bassfit-inventario' );
-        $product = $pid ? wc_get_product( $pid ) : null;
+        $pid        = isset( $_POST['product_id'] ) ? absint( $_POST['product_id'] ) : 0;
+        $mode       = isset( $_POST['mode'] ) ? sanitize_key( $_POST['mode'] ) : 'set';
+        $qty_raw    = isset( $_POST['qty'] ) ? trim( (string) wp_unslash( $_POST['qty'] ) ) : '';
+        $note       = isset( $_POST['note'] ) ? sanitize_text_field( wp_unslash( $_POST['note'] ) ) : '';
+        $has_sku    = isset( $_POST['custom_sku'] );
+        $custom_sku = $has_sku ? sanitize_text_field( wp_unslash( $_POST['custom_sku'] ) ) : '';
+        $back       = wp_get_referer() ? wp_get_referer() : admin_url( 'admin.php?page=bassfit-inventario' );
+        $product    = $pid ? wc_get_product( $pid ) : null;
 
         if ( ! $product || ! in_array( $mode, array( 'set', 'add', 'sub', 'confirm' ), true ) ) {
             wp_safe_redirect( add_query_arg( 'bf_msg', 'error_producto', $back ) );
             exit;
         }
-        if ( 'confirm' !== $mode && ( '' === $qty_raw || ! preg_match( '/^\d+$/', $qty_raw ) ) ) {
+        $sku_only = ( $has_sku && '' === $qty_raw && 'confirm' !== $mode );
+        if ( ! $sku_only && 'confirm' !== $mode && ( '' === $qty_raw || ! preg_match( '/^\d+$/', $qty_raw ) ) ) {
             wp_safe_redirect( add_query_arg( 'bf_msg', 'error_cantidad', $back ) );
             exit;
         }
@@ -667,6 +836,19 @@ class Bassfit_Inventory {
             exit;
         }
         try {
+            if ( $has_sku ) {
+                try {
+                    $product->set_sku( $custom_sku );
+                    $product->save();
+                    update_post_meta( $pid, '_bassfit_custom_sku', '' !== $custom_sku ? '1' : '' );
+                } catch ( \Exception $e ) {
+                    // Ignorar error de SKU duplicado si no cambió
+                }
+            }
+            if ( $sku_only ) {
+                wp_safe_redirect( add_query_arg( array( 'bf_msg' => 'ok', 'hl' => $pid ), $back ) );
+                exit;
+            }
             $fresh   = self::read_stock_fresh( $pid );
             $current = ( $fresh['managed'] && null !== $fresh['qty'] ) ? $fresh['qty'] : null;
 
@@ -858,15 +1040,21 @@ class Bassfit_Inventory {
             <?php endif; ?>
             <?php foreach ( $rows as $row ) :
                 list( $p, $a, $verified ) = $row;
-                $pid = $p->get_id();
+                $pid        = $p->get_id();
+                $raw_sku    = (string) $p->get_sku();
+                $is_custom  = (bool) get_post_meta( $pid, '_bassfit_custom_sku', true );
+                $shown_sku  = ( $is_custom || ( '' !== $raw_sku && 0 !== strpos( $raw_sku, 'BF-' ) ) ) ? $raw_sku : '';
+                $form_id    = 'bf-inv-form-' . (int) $pid;
                 ?>
                 <tr<?php echo $hl === $pid ? ' style="outline:2px solid #22c55e;"' : ''; ?>>
                     <td><?php echo wp_kses_post( $p->get_image( array( 44, 44 ) ) ); ?></td>
                     <td>
-                        <strong><a href="<?php echo esc_url( get_edit_post_link( $pid ) ); ?>"><?php echo esc_html( $p->get_name() ); ?></a></strong>
+                        <strong style="color:#0f172a;"><?php echo esc_html( $p->get_name() ); ?></strong>
                         <?php if ( 'publish' !== $p->get_status() ) : ?><br><small style="color:#64748b;">(<?php echo esc_html( $p->get_status() ); ?>)</small><?php endif; ?>
                     </td>
-                    <td><code><?php echo esc_html( $p->get_sku() ?: '—' ); ?></code></td>
+                    <td>
+                        <input type="text" form="<?php echo esc_attr( $form_id ); ?>" name="custom_sku" value="<?php echo esc_attr( $shown_sku ); ?>" placeholder="Escribir SKU..." style="width:130px;padding:6px 8px;border-radius:8px;font-family:monospace;" />
+                    </td>
                     <td style="text-align:center;font-size:18px;font-weight:800;"><?php echo null === $a['qty'] ? '—' : (int) $a['qty']; ?></td>
                     <td><?php echo self::badge( $a['key'], $a['label'] ); // phpcs:ignore WordPress.Security.EscapeOutput ?><br><small style="color:#64748b;">Aviso de últimas: ≤ <?php echo (int) $a['threshold']; ?></small></td>
                     <td>
@@ -877,7 +1065,7 @@ class Bassfit_Inventory {
                         <?php endif; ?>
                     </td>
                     <td>
-                        <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                        <form id="<?php echo esc_attr( $form_id ); ?>" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                             <?php wp_nonce_field( 'bassfit_inventory_update' ); ?>
                             <input type="hidden" name="action" value="bassfit_inventory_update" />
                             <input type="hidden" name="product_id" value="<?php echo (int) $pid; ?>" />
@@ -886,7 +1074,7 @@ class Bassfit_Inventory {
                                 <option value="add">Ingreso (+)</option>
                                 <option value="sub">Salida (−)</option>
                             </select>
-                            <input type="number" name="qty" min="0" step="1" required style="width:80px;border-radius:8px;" placeholder="Cant." />
+                            <input type="number" name="qty" min="0" step="1" style="width:80px;border-radius:8px;" placeholder="Cant." />
                             <input type="text" name="note" maxlength="200" placeholder="Nota (opcional)" style="width:140px;border-radius:8px;" />
                             <button class="button button-primary" style="background:#ff5500;border-color:#e04a00;">Guardar</button>
                         </form>

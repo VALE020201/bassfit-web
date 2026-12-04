@@ -28,6 +28,7 @@ export interface CheckoutRequestPayload {
     city?: string;
   };
   items: CheckoutItemPayload[];
+  paymentMethod?: "whatsapp" | "cards" | "bank_transfer" | "yape" | "plin";
 }
 
 // Verificación de origen seguro (Anti-CSRF)
@@ -43,6 +44,7 @@ function isAllowedOrigin(req: NextRequest): boolean {
     if (
       host === "localhost" ||
       host === "127.0.0.1" ||
+      host.endsWith("bassfitperu.com") ||
       host.endsWith("bassfit.com") ||
       host.endsWith("bassfit.pe") ||
       host.endsWith("github.io") ||
@@ -158,13 +160,54 @@ export async function POST(req: NextRequest) {
     const shippingCost = subtotal >= 250 ? 0 : 15;
     const totalAmount = subtotal + shippingCost;
     const orderReference = `BF-2026-${Math.floor(100000 + Math.random() * 900000)}`;
+    const paymentMethod = body.paymentMethod || "whatsapp";
 
-    // 6. Generación de Sesión Transaccional con Pasarela Easy Pay + Orden WooCommerce
+    // 6. Protección: si se solicita pago online mientras está desactivado, bloquear con 503
+    if (paymentMethod !== "whatsapp") {
+      const onlineEnabled = process.env.ONLINE_PAYMENTS_ENABLED === "true";
+      const merchantId = process.env.EASYPAY_MERCHANT_ID || "";
+      const apiUrl = process.env.EASYPAY_API_URL || "";
+
+      if (!onlineEnabled || !merchantId || !apiUrl) {
+        return NextResponse.json(
+          {
+            error: "Los pagos online se encuentran desactivados hasta configurar las credenciales del cliente.",
+            status: "gateway_disabled",
+          },
+          { status: 503 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        gateway: process.env.PAYMENT_PROVIDER || "easypay",
+        mode: process.env.PAYMENT_MODE === "production" ? "production" : "sandbox",
+        paymentMethod,
+        orderReference,
+        wcOrderStatus: paymentMethod === "bank_transfer" ? "on-hold" : "pending",
+        currency: "PEN",
+        igvIncludedInWooCommerce: true,
+        summary: {
+          subtotal,
+          shippingCost,
+          totalAmount,
+          itemsCount: verifiedLineItems.reduce((acc, i) => acc + i.quantity, 0),
+          lineItems: verifiedLineItems,
+        },
+        paymentSession: {
+          merchantId,
+          apiUrl,
+          webhookCallbackUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "https://bassfitperu.com"}/api/webhooks/easypay`,
+        },
+      });
+    }
+
+    // 7. Flujo actual por WhatsApp (intacto)
     return NextResponse.json({
       success: true,
-      gateway: "Easy Pay Perú (HTTPS Encrypted)",
+      channel: "whatsapp",
       orderReference,
-      wcOrderStatus: "pending_payment",
+      wcOrderStatus: "pending",
       currency: "PEN",
       summary: {
         subtotal,
@@ -172,12 +215,6 @@ export async function POST(req: NextRequest) {
         totalAmount,
         itemsCount: verifiedLineItems.reduce((acc, i) => acc + i.quantity, 0),
         lineItems: verifiedLineItems,
-      },
-      easyPaySession: {
-        merchantId: process.env.EASYPAY_MERCHANT_ID || "merchant_bassfit_prod",
-        transactionToken: `ep_tok_${Buffer.from(orderReference).toString("hex")}`,
-        checkoutUrl: `https://checkout.easypay.pe/pay/${orderReference}`,
-        webhookCallbackUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "https://www.bassfit.com"}/api/webhooks/easypay`,
       },
     });
   } catch (error: any) {

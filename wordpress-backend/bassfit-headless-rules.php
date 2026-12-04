@@ -11,9 +11,16 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit; // Exit if accessed directly.
 }
 
+if ( file_exists( plugin_dir_path( __FILE__ ) . 'bassfit-payments.php' ) ) {
+    require_once plugin_dir_path( __FILE__ ) . 'bassfit-payments.php';
+}
+
 if ( ! class_exists( 'Bassfit_Headless_Engine' ) ) :
 
 class Bassfit_Headless_Engine {
+
+    /** @var Bassfit_Payments_Manager|null */
+    private $payments_manager = null;
 
     /**
      * Slugs de categorías de WooCommerce sujetas a Venta Consultiva obligatoria (WhatsApp).
@@ -21,6 +28,9 @@ class Bassfit_Headless_Engine {
     const CONSULTATIVE_CATEGORY_SLUGS = array( 'suplementos', 'cuidado-y-suplementos', 'nutricion', 'fajas-reductoras-consultiva' );
 
     public function __construct() {
+        if ( class_exists( 'Bassfit_Payments_Manager' ) ) {
+            $this->payments_manager = new Bassfit_Payments_Manager();
+        }
         // 1. Restricción Estricta en Backend: Suplementos NO comprables directamente
         add_filter( 'woocommerce_is_purchasable', array( $this, 'restrict_supplements_purchasable' ), 99, 2 );
         add_filter( 'woocommerce_variation_is_purchasable', array( $this, 'restrict_supplements_purchasable' ), 99, 2 );
@@ -37,6 +47,8 @@ class Bassfit_Headless_Engine {
 
         // 4. Interceptor directo para rutas /api/reclamaciones, /api/checkout, /api/catalog y Frontend Web
         add_action( 'init', array( $this, 'register_reclamaciones_cpt' ) );
+        add_action( 'init', array( $this, 'register_noticias_sub_cpts' ), 10 );
+        add_action( 'init', array( $this, 'maybe_seed_initial_noticias' ), 15 );
         add_action( 'init', array( $this, 'intercept_direct_api_paths' ), 20 );
         add_action( 'template_redirect', array( $this, 'serve_headless_frontend_app' ), 1 );
 
@@ -49,10 +61,20 @@ class Bassfit_Headless_Engine {
         add_filter( 'manage_bassfit_reclamo_posts_columns', array( $this, 'set_reclamo_columns' ) );
         add_action( 'manage_bassfit_reclamo_posts_custom_column', array( $this, 'render_reclamo_column' ), 10, 2 );
         add_action( 'add_meta_boxes', array( $this, 'register_reclamo_metabox' ), 99 );
+        add_action( 'add_meta_boxes', array( $this, 'register_featured_product_metabox' ), 30 );
+        add_action( 'add_meta_boxes', array( $this, 'register_noticias_sub_metaboxes' ), 30 );
         add_action( 'save_post', array( $this, 'save_video_metabox' ), 999 );
+        add_action( 'save_post', array( $this, 'save_noticias_sub_metaboxes' ), 30 );
+        add_action( 'save_post_bassfit_reclamo', array( $this, 'save_reclamo_response_metabox' ), 20 );
+        add_action( 'manage_posts_extra_tablenav', array( $this, 'render_reclamaciones_export_button' ) );
+        add_action( 'admin_post_bassfit_export_reclamaciones', array( $this, 'handle_export_reclamaciones_csv' ) );
+        add_action( 'save_post_product', array( $this, 'save_featured_product_metabox' ), 20 );
+        add_action( 'all_admin_notices', array( $this, 'render_noticias_top_tabs' ), 5 );
+        add_action( 'post_submitbox_misc_actions', array( $this, 'render_draft_checkbox_in_publish_box' ), 5 );
+        add_filter( 'wp_insert_post_data', array( $this, 'apply_draft_checkbox_status' ), 20, 2 );
         add_action( 'wp_ajax_bassfit_quick_save_product', array( $this, 'handle_ajax_quick_save_product' ) );
         add_action( 'admin_menu', array( $this, 'register_videos_admin_menu' ) );
-        add_action( 'admin_menu', array( $this, 'simplify_wordpress_admin_menu' ), 9999 );
+        add_action( 'admin_menu', array( $this, 'simplify_wordpress_admin_menu' ), PHP_INT_MAX );
         add_action( 'admin_bar_menu', array( $this, 'clean_up_admin_bar' ), 9999 );
         add_action( 'wp_dashboard_setup', array( $this, 'setup_bassfit_dashboard' ), 9999 );
         add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_media_uploader' ) );
@@ -60,6 +82,7 @@ class Bassfit_Headless_Engine {
 
         // 6. Normalización y Optimización Automática de Imágenes al Subir (Sin recortes ni errores de tamaño/formato)
         add_filter( 'upload_mimes', array( $this, 'allow_all_web_image_mimes' ) );
+        add_filter( 'wp_check_filetype_and_ext', array( $this, 'fix_modern_image_filetype_check' ), 10, 4 );
         add_filter( 'big_image_size_threshold', '__return_false' );
         add_filter( 'wp_handle_upload', array( $this, 'auto_normalize_uploaded_image' ) );
 
@@ -68,12 +91,332 @@ class Bassfit_Headless_Engine {
         add_filter( 'comments_open', '__return_false', 20, 2 );
         add_filter( 'pings_open', '__return_false', 20, 2 );
         add_filter( 'xmlrpc_enabled', '__return_false' );
+        add_filter( 'wp_is_application_passwords_available', '__return_false', PHP_INT_MAX );
+        add_filter( 'wp_is_application_passwords_available_for_user', '__return_false', PHP_INT_MAX );
+        add_filter( 'authenticate', array( $this, 'check_wp_login_brute_force' ), 99, 3 );
+        add_action( 'wp_login_failed', array( $this, 'record_wp_login_failure' ), 10, 2 );
+        add_action( 'wp_login', array( $this, 'clear_wp_login_failures' ), 10, 2 );
+        add_filter( 'wp_login_errors', array( $this, 'sanitize_wp_login_errors' ), 20, 2 );
         add_filter( 'rest_prepare_post', array( $this, 'sanitize_evergreen_post_rest_response' ), 10, 3 );
+        add_action( 'init', array( $this, 'maybe_set_peru_timezone' ), 1 );
+    }
+
+    /**
+     * Configura una sola vez la zona horaria oficial de Perú (America/Lima) en WordPress.
+     */
+    public function maybe_set_peru_timezone() {
+        if ( get_option( 'bassfit_peru_tz_applied_v1' ) ) {
+            return;
+        }
+        update_option( 'timezone_string', 'America/Lima' );
+        update_option( 'gmt_offset', -5 );
+        update_option( 'bassfit_peru_tz_applied_v1', 1 );
     }
 
     /**
      * Registra el tipo de contenido "Libro de Reclamaciones" en el menú de WordPress Admin.
      */
+    public function maybe_seed_initial_noticias() {
+        if ( get_option( 'bassfit_seeded_noticias_v1' ) ) {
+            return;
+        }
+        $events = array(
+            array( 'title' => 'Masterclass de Calistenia: Dominadas y Fondos en Barra 8en1', 'cat' => 'Entrenamientos especiales', 'mod' => 'Presencial', 'date' => 'Sábado, 15 de Noviembre 2026', 'time' => '09:00 AM - 11:30 AM', 'loc' => 'Parque Miguel de Cervantes (Av. del Ejército, San Isidro, Lima)', 'desc' => 'Entrenamiento grupal al aire libre para perfeccionar la técnica de tracción estricta, dominadas con agarre neutro, fondos en paralelas y progresiones con cinturón de lastre.', 'inst' => 'Coach Marco Antonio (Especialista en Calistenia Bassfit)', 'price' => 'Gratuito para Clientes Bassfit', 'img' => 'images/products/barras-8en1-multifuncional-1.jpg' ),
+            array( 'title' => 'Taller Vivencial: Movilidad Articular & Descarga con Foam Roller', 'cat' => 'Eventos presenciales', 'mod' => 'Presencial', 'date' => 'Domingo, 23 de Noviembre 2026', 'time' => '08:30 AM - 10:00 AM', 'loc' => 'Parque María Reiche (Malecón de la Marina, Miraflores, Lima)', 'desc' => 'Sesión práctica frente al mar para descontracturar columna, mejorar dorsiflexión de tobillo y liberar tensión miofascial con foam roller y bandas elásticas abiertas.', 'inst' => 'Lic. Valeria Gómez (Fisioterapeuta & Movilidad BF)', 'price' => 'Ingreso Libre / Previa Inscripción', 'img' => 'images/products/foam-roller-1.jpg' ),
+            array( 'title' => 'Stand Bassfit en Feria Deportiva & Expo Fitness Lima 2026', 'cat' => 'Stands y ferias', 'mod' => 'Presencial', 'date' => 'Sábado, 28 de Noviembre 2026', 'time' => '10:00 AM - 06:00 PM', 'loc' => 'Explanada del Parque de la Reserva (Cercado de Lima)', 'desc' => 'Ven a probar toda nuestra línea de implementos en vivo: mancuernas cromadas, barras multifunción, colchonetas y suplementos con descuentos exclusivos de feria y asesoría técnica directa.', 'inst' => 'Equipo Oficial Bassfit Perú', 'price' => 'Acceso Gratuito a la Feria', 'img' => 'images/mockup_vlog_hd.jpg' ),
+            array( 'title' => 'Entrenamiento Funcional en Vivo & Técnica Biomecánica', 'cat' => 'Clases online', 'mod' => 'Online', 'date' => 'Jueves, 03 de Diciembre 2026', 'time' => '07:00 PM - 08:30 PM', 'loc' => 'Google Meet / YouTube Live Privado', 'desc' => 'Clase online en vivo guiada paso a paso: calentamiento dinámico, circuito de fuerza con bandas de resistencia y mancuernas, corrección de postura en tiempo real y ronda de preguntas.', 'inst' => 'Head Coach Bassfit & Staff Técnico', 'price' => '100% Online Gratuito', 'img' => 'images/products/bandas-elasticas-abiertas-1.jpg' ),
+            array( 'title' => 'Desafío de Calistenia: Reto Comunitario de Tracción & Resistencia', 'cat' => 'Otros eventos', 'mod' => 'Presencial', 'date' => 'Sábado, 12 de Diciembre 2026', 'time' => '08:00 AM - 11:00 AM', 'loc' => 'Complejo Deportivo Manuel Bonilla (Malecón de la Marina, Miraflores)', 'desc' => 'Torneo amistoso por categorías (amateur y avanzado) de dominadas estrictas, fondos en paralelas y flexiones con cronómetro. ¡Premios en implementos oficiales Bassfit a los ganadores!', 'inst' => 'Jueces de Calistenia Bassfit Perú', 'price' => 'Inscripción Gratuita', 'img' => 'images/products/escalera-pliometrica-1.jpg' ),
+        );
+        foreach ( $events as $ev ) {
+            $pid = wp_insert_post( array(
+                'post_type'    => 'bassfit_actividad',
+                'post_status'  => 'publish',
+                'post_title'   => $ev['title'],
+                'post_content' => $ev['desc'],
+            ) );
+            if ( $pid && ! is_wp_error( $pid ) ) {
+                update_post_meta( $pid, '_bf_act_category', $ev['cat'] );
+                update_post_meta( $pid, '_bf_act_modality', $ev['mod'] );
+                update_post_meta( $pid, '_bf_act_date', $ev['date'] );
+                update_post_meta( $pid, '_bf_act_time', $ev['time'] );
+                update_post_meta( $pid, '_bf_act_location', $ev['loc'] );
+                update_post_meta( $pid, '_bf_act_instructor', $ev['inst'] );
+                update_post_meta( $pid, '_bf_act_price', $ev['price'] );
+                update_post_meta( $pid, '_bf_act_image_fallback', $ev['img'] );
+            }
+        }
+
+        $tutorials = array(
+            array( 'title' => 'Biomecánica del Remo con Mancuerna & Fuerza Posterior', 'cat' => 'Fuerza & Levantamiento', 'dur' => '06:45 min', 'desc' => 'Aprende a fijar la cintura escapular, evitar tirones lumbares y activar al 100% el dorsal ancho con mancuernas.', 'img' => 'images/mockup_vlog_hd.jpg' ),
+            array( 'title' => 'Dominadas Perfectas en Barra 8en1 & Lastre Progresivo', 'cat' => 'Calistenia & Peso Corporal', 'dur' => '08:20 min', 'desc' => 'Técnica de agarre prono y supino, activación escapular y cómo utilizar el cinturón de lastre con seguridad.', 'img' => 'images/products/barras-8en1-multifuncional-1.jpg' ),
+            array( 'title' => 'Liberación Miofascial con Foam Roller & Mat de Yoga', 'cat' => 'Yoga & Recuperación', 'dur' => '05:30 min', 'desc' => 'Protocolo de descarga para cuádriceps, banda iliotibial y zona dorsal para recuperar movilidad y evitar contracturas.', 'img' => 'images/products/foam-roller-1.jpg' ),
+            array( 'title' => 'Pliometría & Coordinación con Escalera de Velocidad', 'cat' => 'Funcional & Resistencia', 'dur' => '07:15 min', 'desc' => 'Circuitos de agilidad visomotora, apoyos unipodales y cambio de ritmo para mejorar tu rendimiento deportivo.', 'img' => 'images/products/escalera-pliometrica-1.jpg' ),
+            array( 'title' => 'Vendaje Profesional de Muñecas & Trabajo de Reflejos', 'cat' => 'Boxeo & Combate', 'dur' => '04:50 min', 'desc' => 'Protege tus nudillos y fija la articulación de la muñeca antes de golpear el saco o entrenar con la pelota de reflejos.', 'img' => 'images/products/vendas-de-boxeo-1.jpg' ),
+            array( 'title' => 'Optimización Térmica: Uso de Faja Cinturilla & Gel Lipo', 'cat' => 'Cuidado Corporal', 'dur' => '04:10 min', 'desc' => 'Aprende a aplicar el gel reductor termogénico y regular la compresión de la faja para sesiones cardiovasculares seguras.', 'img' => 'images/products/faja-cinturilla-avispa-1.jpg' ),
+        );
+        foreach ( $tutorials as $tut ) {
+            $pid = wp_insert_post( array(
+                'post_type'    => 'bassfit_aprende',
+                'post_status'  => 'publish',
+                'post_title'   => $tut['title'],
+                'post_content' => $tut['desc'],
+            ) );
+            if ( $pid && ! is_wp_error( $pid ) ) {
+                update_post_meta( $pid, '_bf_apr_category', $tut['cat'] );
+                update_post_meta( $pid, '_bf_apr_duration', $tut['dur'] );
+                update_post_meta( $pid, '_bf_apr_image_fallback', $tut['img'] );
+            }
+        }
+        update_option( 'bassfit_seeded_noticias_v1', '1' );
+    }
+
+    public function register_noticias_sub_cpts() {
+        register_post_type( 'bassfit_actividad', array(
+            'labels' => array(
+                'name'          => 'Actividades',
+                'singular_name' => 'Actividad',
+                'add_new'       => 'Nueva Actividad',
+                'add_new_item'  => 'Agregar Nueva Actividad',
+                'edit_item'     => 'Editar Actividad',
+                'not_found'     => 'No hay actividades registradas.',
+            ),
+            'public'       => false,
+            'show_ui'      => true,
+            'show_in_menu' => false,
+            'supports'     => array( 'title', 'editor', 'thumbnail' ),
+        ) );
+
+        register_post_type( 'bassfit_aprende', array(
+            'labels' => array(
+                'name'          => 'Aprende con nosotros',
+                'singular_name' => 'Clase / Tutorial',
+                'add_new'       => 'Nuevo Tutorial',
+                'add_new_item'  => 'Agregar Nuevo Tutorial',
+                'edit_item'     => 'Editar Tutorial',
+                'not_found'     => 'No hay tutoriales registrados.',
+            ),
+            'public'       => false,
+            'show_ui'      => true,
+            'show_in_menu' => false,
+            'supports'     => array( 'title', 'editor', 'thumbnail' ),
+        ) );
+    }
+
+    public function render_noticias_top_tabs() {
+        $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+        if ( ! $screen ) {
+            return;
+        }
+        $pt = $screen->post_type;
+        if ( ! in_array( $pt, array( 'post', 'bassfit_actividad', 'bassfit_aprende' ), true ) ) {
+            return;
+        }
+        $tabs = array(
+            'post' => array(
+                'label'   => '📰 Artículos y consejos',
+                'listUrl' => admin_url( 'edit.php' ),
+                'newUrl'  => admin_url( 'post-new.php' ),
+                'newText' => '+ Nuevo Artículo',
+            ),
+            'bassfit_actividad' => array(
+                'label'   => '📅 Actividades',
+                'listUrl' => admin_url( 'edit.php?post_type=bassfit_actividad' ),
+                'newUrl'  => admin_url( 'post-new.php?post_type=bassfit_actividad' ),
+                'newText' => '+ Nueva Actividad',
+            ),
+            'bassfit_aprende' => array(
+                'label'   => '🎓 Aprende con nosotros',
+                'listUrl' => admin_url( 'edit.php?post_type=bassfit_aprende' ),
+                'newUrl'  => admin_url( 'post-new.php?post_type=bassfit_aprende' ),
+                'newText' => '+ Nuevo Tutorial',
+            ),
+        );
+        $active = $tabs[ $pt ];
+        ?>
+        <div style="background:#fff;border:2px solid #cbd5e1;border-radius:12px;padding:14px 18px;margin:16px 20px 10px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <?php foreach ( $tabs as $key => $t ) : $is_cur = ( $key === $pt ); ?>
+                    <a href="<?php echo esc_url( $t['listUrl'] ); ?>" style="padding:9px 16px;border-radius:999px;font-weight:800;font-size:13px;text-decoration:none;border:2px solid <?php echo $is_cur ? '#ff5500' : '#e2e8f0'; ?>;background:<?php echo $is_cur ? '#ff5500' : '#f8fafc'; ?>;color:<?php echo $is_cur ? '#ffffff' : '#0f172a'; ?>;">
+                        <?php echo esc_html( $t['label'] ); ?>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+            <a href="<?php echo esc_url( $active['newUrl'] ); ?>" style="padding:9px 18px;border-radius:10px;background:#0f172a;color:#ffffff;font-weight:800;font-size:13px;text-decoration:none;">
+                <?php echo esc_html( $active['newText'] ); ?>
+            </a>
+        </div>
+        <?php
+    }
+
+    public function register_noticias_sub_metaboxes() {
+        add_meta_box(
+            'bassfit_actividad_details',
+            '📅 Datos de la Actividad (Fecha, Hora, Lugar)',
+            array( $this, 'render_actividad_metabox' ),
+            'bassfit_actividad',
+            'normal',
+            'high'
+        );
+        add_meta_box(
+            'bassfit_aprende_details',
+            '🎓 Datos del Tutorial (Video, Categoría, Duración)',
+            array( $this, 'render_aprende_metabox' ),
+            'bassfit_aprende',
+            'normal',
+            'high'
+        );
+    }
+
+    public function render_actividad_metabox( $post ) {
+        wp_nonce_field( 'bassfit_save_noticias_sub', 'bassfit_noticias_sub_nonce' );
+        $mod   = get_post_meta( $post->ID, '_bf_act_modality', true ) ?: 'Presencial';
+        $cat   = get_post_meta( $post->ID, '_bf_act_category', true ) ?: 'Entrenamientos especiales';
+        $date  = get_post_meta( $post->ID, '_bf_act_date', true );
+        $date_iso = get_post_meta( $post->ID, '_bf_act_date_iso', true );
+        $time  = get_post_meta( $post->ID, '_bf_act_time', true );
+        $t_start = get_post_meta( $post->ID, '_bf_act_time_start', true );
+        $t_end   = get_post_meta( $post->ID, '_bf_act_time_end', true );
+        if ( empty( $t_start ) && ! empty( $time ) && strpos( $time, '-' ) !== false ) {
+            $parts   = array_map( 'trim', explode( '-', $time, 2 ) );
+            $t_start = $parts[0] ?? '10:00 AM';
+            $t_end   = $parts[1] ?? '12:00 PM';
+        }
+        if ( empty( $t_start ) ) { $t_start = '10:00 AM'; }
+        if ( empty( $t_end ) )   { $t_end   = '12:00 PM'; }
+
+        $time_options = array();
+        for ( $h = 6; $h <= 22; $h++ ) {
+            foreach ( array( '00', '30' ) as $min ) {
+                if ( 22 === $h && '30' === $min ) continue;
+                $ampm = ( $h >= 12 ) ? 'PM' : 'AM';
+                $h12  = $h % 12;
+                if ( 0 === $h12 ) $h12 = 12;
+                $time_options[] = sprintf( '%02d:%s %s', $h12, $min, $ampm );
+            }
+        }
+
+        $loc   = get_post_meta( $post->ID, '_bf_act_location', true );
+        $price = get_post_meta( $post->ID, '_bf_act_price', true ) ?: 'Gratuito para Clientes Bassfit';
+        $inst  = get_post_meta( $post->ID, '_bf_act_instructor', true ) ?: 'Head Coach Bassfit';
+        ?>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">Modalidad:</label>
+                <select name="bf_act_modality" style="width:100%;padding:8px;border-radius:8px;">
+                    <option value="Presencial" <?php selected( $mod, 'Presencial' ); ?>>Presencial</option>
+                    <option value="Online" <?php selected( $mod, 'Online' ); ?>>Online</option>
+                </select>
+            </div>
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">Categoría:</label>
+                <input type="text" name="bf_act_category" value="<?php echo esc_attr( $cat ); ?>" style="width:100%;padding:8px;border-radius:8px;" placeholder="Ej. Masterclass, Feria, Clase en vivo" />
+            </div>
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">📅 Fecha (escoge en el calendario):</label>
+                <input type="date" name="bf_act_date_iso" value="<?php echo esc_attr( $date_iso ); ?>" style="width:100%;padding:8px;border-radius:8px;" />
+                <?php if ( ! empty( $date ) ) : ?>
+                    <small style="display:block;color:#64748b;margin-top:4px;">Se muestra como: <strong><?php echo esc_html( $date ); ?></strong></small>
+                <?php endif; ?>
+            </div>
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">⏰ Hora (Inicio y Fin):</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                    <select name="bf_act_time_start" style="width:100%;padding:8px;border-radius:8px;">
+                        <?php foreach ( $time_options as $opt ) : ?>
+                            <option value="<?php echo esc_attr( $opt ); ?>" <?php selected( $t_start, $opt ); ?>><?php echo esc_html( $opt ); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select name="bf_act_time_end" style="width:100%;padding:8px;border-radius:8px;">
+                        <?php foreach ( $time_options as $opt ) : ?>
+                            <option value="<?php echo esc_attr( $opt ); ?>" <?php selected( $t_end, $opt ); ?>><?php echo esc_html( $opt ); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">Lugar / Distrito (o enlace):</label>
+                <input type="text" name="bf_act_location" value="<?php echo esc_attr( $loc ); ?>" style="width:100%;padding:8px;border-radius:8px;" placeholder="Ej. Parque Kennedy, Miraflores / Zoom" />
+            </div>
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">Precio / Entrada:</label>
+                <input type="text" name="bf_act_price" value="<?php echo esc_attr( $price ); ?>" style="width:100%;padding:8px;border-radius:8px;" />
+            </div>
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">Coach / Instructor:</label>
+                <input type="text" name="bf_act_instructor" value="<?php echo esc_attr( $inst ); ?>" style="width:100%;padding:8px;border-radius:8px;" />
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_aprende_metabox( $post ) {
+        wp_nonce_field( 'bassfit_save_noticias_sub', 'bassfit_noticias_sub_nonce' );
+        $cat = get_post_meta( $post->ID, '_bf_apr_category', true ) ?: 'Fuerza & Levantamiento';
+        $dur = get_post_meta( $post->ID, '_bf_apr_duration', true ) ?: '05:00 min';
+        $vid = get_post_meta( $post->ID, '_bf_apr_video_url', true );
+        ?>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">Categoría:</label>
+                <input type="text" name="bf_apr_category" value="<?php echo esc_attr( $cat ); ?>" style="width:100%;padding:8px;border-radius:8px;" />
+            </div>
+            <div>
+                <label style="display:block;font-weight:800;margin-bottom:4px;">Duración:</label>
+                <input type="text" name="bf_apr_duration" value="<?php echo esc_attr( $dur ); ?>" style="width:100%;padding:8px;border-radius:8px;" placeholder="Ej. 06:30 min" />
+            </div>
+            <div style="grid-column:1/-1;">
+                <label style="display:block;font-weight:800;margin-bottom:4px;">Link del Video (YouTube o archivo .mp4):</label>
+                <input type="url" name="bf_apr_video_url" value="<?php echo esc_attr( $vid ); ?>" style="width:100%;padding:8px;border-radius:8px;" placeholder="https://www.youtube.com/watch?v=..." />
+            </div>
+        </div>
+        <?php
+    }
+
+    public function save_noticias_sub_metaboxes( $post_id ) {
+        if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+            return;
+        }
+        if ( empty( $_POST['bassfit_noticias_sub_nonce'] ) || ! wp_verify_nonce( $_POST['bassfit_noticias_sub_nonce'], 'bassfit_save_noticias_sub' ) ) {
+            return;
+        }
+        if ( ! current_user_can( 'edit_post', $post_id ) ) {
+            return;
+        }
+        $pt = get_post_type( $post_id );
+        if ( 'bassfit_actividad' === $pt ) {
+            update_post_meta( $post_id, '_bf_act_modality', sanitize_text_field( $_POST['bf_act_modality'] ?? 'Presencial' ) );
+            update_post_meta( $post_id, '_bf_act_category', sanitize_text_field( $_POST['bf_act_category'] ?? '' ) );
+
+            $date_iso = sanitize_text_field( $_POST['bf_act_date_iso'] ?? '' );
+            if ( preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $date_iso, $dm ) ) {
+                $ts     = mktime( 12, 0, 0, (int) $dm[2], (int) $dm[3], (int) $dm[1] );
+                $days   = array( 'Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado' );
+                $months = array( 1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril', 5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto', 9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre' );
+                $w      = (int) gmdate( 'w', $ts );
+                $m_num  = (int) $dm[2];
+                $formatted_date = sprintf( '%s, %d de %s %s', $days[ $w ] ?? '', (int) $dm[3], $months[ $m_num ] ?? '', $dm[1] );
+                update_post_meta( $post_id, '_bf_act_date_iso', $date_iso );
+                update_post_meta( $post_id, '_bf_act_date', $formatted_date );
+            }
+
+            $t_start = sanitize_text_field( $_POST['bf_act_time_start'] ?? '' );
+            $t_end   = sanitize_text_field( $_POST['bf_act_time_end'] ?? '' );
+            if ( '' !== $t_start && '' !== $t_end ) {
+                update_post_meta( $post_id, '_bf_act_time_start', $t_start );
+                update_post_meta( $post_id, '_bf_act_time_end', $t_end );
+                update_post_meta( $post_id, '_bf_act_time', $t_start . ' - ' . $t_end );
+            }
+
+            update_post_meta( $post_id, '_bf_act_location', sanitize_text_field( $_POST['bf_act_location'] ?? '' ) );
+            update_post_meta( $post_id, '_bf_act_price', sanitize_text_field( $_POST['bf_act_price'] ?? '' ) );
+            update_post_meta( $post_id, '_bf_act_instructor', sanitize_text_field( $_POST['bf_act_instructor'] ?? '' ) );
+        } elseif ( 'bassfit_aprende' === $pt ) {
+            update_post_meta( $post_id, '_bf_apr_category', sanitize_text_field( $_POST['bf_apr_category'] ?? '' ) );
+            update_post_meta( $post_id, '_bf_apr_duration', sanitize_text_field( $_POST['bf_apr_duration'] ?? '' ) );
+            update_post_meta( $post_id, '_bf_apr_video_url', esc_url_raw( $_POST['bf_apr_video_url'] ?? '' ) );
+        }
+    }
+
     public function register_reclamaciones_cpt() {
         register_post_type( 'bassfit_reclamo', array(
             'labels' => array(
@@ -135,8 +478,8 @@ class Bassfit_Headless_Engine {
         }
     }
 
-    public function enqueue_admin_media_uploader() {
-        if ( is_admin() ) {
+    public function enqueue_admin_media_uploader( $hook = '' ) {
+        if ( is_admin() && in_array( $hook, array( 'toplevel_page_bassfit-videos-web', 'toplevel_page_bassfit-pasarela' ), true ) ) {
             wp_enqueue_media();
         }
     }
@@ -289,6 +632,7 @@ class Bassfit_Headless_Engine {
 
         // 1. Ocultar menús técnicos que confunden al dueño
         $menus_to_hide = array(
+            'upload.php',                        // Fotos y Archivos
             'edit-comments.php',                 // Comentarios
             'edit.php?post_type=page',           // Páginas
             'themes.php',                        // Apariencia
@@ -311,9 +655,15 @@ class Bassfit_Headless_Engine {
         // También ocultar cualquier menú extra de marketing/análisis/pagos por coincidencia parcial
         if ( is_array( $menu ) ) {
             foreach ( $menu as $k => $item ) {
-                $slug = isset( $item[2] ) ? (string) $item[2] : '';
+                $slug  = isset( $item[2] ) ? (string) $item[2] : '';
+                $title = isset( $item[0] ) ? strtolower( trim( wp_strip_all_tags( (string) $item[0] ) ) ) : '';
+                if ( 'bassfit-pasarela' === $slug ) {
+                    continue;
+                }
                 if (
-                     false !== strpos( $slug, 'analytics' ) ||
+                    'pagos' === $title ||
+                    'payments' === $title ||
+                    false !== strpos( $slug, 'analytics' ) ||
                     false !== strpos( $slug, 'marketing' ) ||
                     false !== strpos( $slug, 'payments' ) ||
                     false !== strpos( $slug, 'hostinger' ) ||
@@ -322,6 +672,30 @@ class Bassfit_Headless_Engine {
                     false !== strpos( $slug, 'monsterinsights' )
                 ) {
                     unset( $menu[ $k ] );
+                }
+            }
+        }
+        if ( is_array( $submenu ) ) {
+            foreach ( $submenu as $parent => $items ) {
+                if ( ! is_array( $items ) ) {
+                    continue;
+                }
+                foreach ( $items as $sk => $sitem ) {
+                    $sslug  = isset( $sitem[2] ) ? (string) $sitem[2] : '';
+                    $stitle = isset( $sitem[0] ) ? strtolower( trim( wp_strip_all_tags( (string) $sitem[0] ) ) ) : '';
+                    if ( 'bassfit-pasarela' === $sslug ) {
+                        continue;
+                    }
+                    if (
+                        'pagos' === $stitle ||
+                        'payments' === $stitle ||
+                        false !== strpos( $sslug, 'payments' ) ||
+                        false !== strpos( $sslug, 'tab=checkout' ) ||
+                        false !== strpos( $sslug, 'marketing' ) ||
+                        false !== strpos( $sslug, 'analytics' )
+                    ) {
+                        unset( $submenu[ $parent ][ $sk ] );
+                    }
                 }
             }
         }
@@ -434,6 +808,32 @@ class Bassfit_Headless_Engine {
         if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
             return;
         }
+
+        $uri      = (string) parse_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/', PHP_URL_PATH );
+        $norm_uri = '/' . trim( $uri, '/' );
+
+        // Permitir robots.txt y sitemaps XML nativos de WordPress para SEO/rastreadores.
+        if ( is_robots() || '/robots.txt' === $norm_uri ) {
+            return;
+        }
+        if ( '/sitemap.xml' === $norm_uri || '/sitemap_index.xml' === $norm_uri ) {
+            wp_safe_redirect( home_url( '/wp-sitemap.xml' ), 301 );
+            exit;
+        }
+        if ( preg_match( '#^/wp-sitemap.*\.xml$#i', $norm_uri ) || get_query_var( 'sitemap' ) || get_query_var( 'sitemap-stylesheet' ) ) {
+            return;
+        }
+
+        // Rutas válidas del frontend SPA que deben cargar index.html aunque no correspondan a un post de WP.
+        $spa_routes = array( '/', '/index.php', '/index.html', '/tienda', '/asesorias', '/vlogs', '/actividades', '/aprende', '/contacto', '/reclamaciones' );
+        if ( is_404() && ! in_array( strtolower( $norm_uri ), $spa_routes, true ) ) {
+            status_header( 404 );
+            nocache_headers();
+            header( 'Content-Type: text/html; charset=UTF-8' );
+            echo '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><meta name="robots" content="noindex"><title>Página no encontrada (404) | BASSFIT Perú</title></head><body style="font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;"><div style="max-width:460px;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:32px;"><h1 style="margin:0 0 12px 0;font-size:24px;">Página no encontrada (404)</h1><p style="color:#cbd5e1;font-size:14px;line-height:1.5;margin:0 0 20px 0;">La dirección que buscas no existe o fue movida en Bassfit Perú.</p><a href="' . esc_url( home_url( '/' ) ) . '" style="display:inline-block;background:#ff5500;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px;font-size:14px;">Ir al inicio de Bassfit Perú</a></div></body></html>';
+            exit;
+        }
+
         $html_file = ABSPATH . 'index.html';
         if ( ! file_exists( $html_file ) ) {
             $html_file = ABSPATH . 'bassfit.html';
@@ -554,26 +954,361 @@ class Bassfit_Headless_Engine {
         <style>
             /* Ocultar avisos promocionales molestos de WooCommerce / WordPress */
             .woocommerce-layout__header, .woocommerce-store-alerts, #wp-admin-bar-comments,
-            #wp-admin-bar-updates, #contextual-help-link-wrap {
+            #wp-admin-bar-updates, #contextual-help-link-wrap,
+            #preview-action, #post-preview, #minor-publishing-actions,
+            .misc-pub-post-status, .misc-pub-visibility, #catalog-visibility {
                 display: none !important;
             }
+            <?php if ( ! isset( $_GET['modo_avanzado'] ) ) : ?>
+            /* ============================================================
+               TEMA GLOBAL BASSFIT PARA TODO WORDPRESS ADMIN
+               ============================================================ */
+            body.wp-admin {
+                background: #f1f5f9 !important;
+            }
+            #wpadminbar, #adminmenuback, #adminmenuwrap, #adminmenu {
+                background: #0f172a !important;
+            }
+            #adminmenu .wp-has-current-submenu .wp-submenu,
+            #adminmenu .opensub .wp-submenu {
+                background: #1e293b !important;
+            }
+            #adminmenu li.current a.menu-top,
+            #adminmenu li.wp-has-current-submenu a.wp-has-current-submenu,
+            #adminmenu li.menu-top:hover,
+            #adminmenu li.opensub > a.menu-top {
+                background: #ff5500 !important;
+                color: #ffffff !important;
+            }
+            #wpbody-content .wrap > h1,
+            #wpbody-content .wrap > h1.wp-heading-inline {
+                color: #0f172a !important;
+                font-weight: 900 !important;
+                letter-spacing: -0.02em !important;
+            }
+            .wrap .page-title-action,
+            .wp-core-ui .button-primary {
+                background: #ff5500 !important;
+                border-color: #e04a00 !important;
+                color: #ffffff !important;
+                font-weight: 800 !important;
+                border-radius: 8px !important;
+                box-shadow: 0 3px 10px rgba(255, 85, 0, 0.2) !important;
+                text-shadow: none !important;
+            }
+            .wrap .page-title-action:hover,
+            .wp-core-ui .button-primary:hover {
+                background: #e04a00 !important;
+                color: #ffffff !important;
+            }
+            .wp-core-ui .button,
+            .wp-core-ui .button-secondary {
+                border-radius: 8px !important;
+                border-color: #cbd5e1 !important;
+                color: #0f172a !important;
+                font-weight: 600 !important;
+            }
+            .wp-list-table {
+                border: 2px solid #cbd5e1 !important;
+                border-radius: 12px !important;
+                overflow: hidden !important;
+                background: #ffffff !important;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+            }
+            .wp-list-table thead th,
+            .wp-list-table tfoot th {
+                background: #0f172a !important;
+                color: #ffffff !important;
+                font-weight: 700 !important;
+                border-bottom: 2px solid #ff5500 !important;
+            }
+            .wp-list-table thead th a,
+            .wp-list-table tfoot th a {
+                color: #ffffff !important;
+            }
+            .wp-admin input[type="text"],
+            .wp-admin input[type="number"],
+            .wp-admin input[type="url"],
+            .wp-admin input[type="email"],
+            .wp-admin input[type="password"],
+            .wp-admin input[type="date"],
+            .wp-admin input[type="search"],
+            .wp-admin select,
+            .wp-admin textarea {
+                border-radius: 8px !important;
+                border: 1px solid #cbd5e1 !important;
+            }
+            .wp-admin input:focus,
+            .wp-admin select:focus,
+            .wp-admin textarea:focus {
+                border-color: #ff5500 !important;
+                box-shadow: 0 0 0 2px rgba(255, 85, 0, 0.15) !important;
+                outline: none !important;
+            }
+            .postbox, .card {
+                background: #f8fafc !important;
+                border: 2px solid #cbd5e1 !important;
+                border-radius: 12px !important;
+                overflow: hidden !important;
+                box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+            }
+            .postbox .postbox-header {
+                background: #0f172a !important;
+                border-bottom: 2px solid #ff5500 !important;
+                padding: 6px 14px !important;
+            }
+            .postbox .postbox-header h2 {
+                color: #ffffff !important;
+                font-weight: 800 !important;
+                font-size: 13px !important;
+            }
+            .postbox .handle-actions button,
+            .postbox .toggle-indicator {
+                color: #cbd5e1 !important;
+            }
+            .postbox .inside {
+                background: #ffffff !important;
+                padding: 14px 16px !important;
+                margin: 0 !important;
+            }
+            <?php endif; ?>
         </style>
         <?php
         $screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-        if ( ! $screen || 'product' !== $screen->post_type ) {
+        $is_noticias_type = $screen && in_array( $screen->post_type, array( 'post', 'bassfit_actividad', 'bassfit_aprende', 'bassfit_reclamo' ), true );
+        if ( ! $screen || ( 'product' !== $screen->post_type && ! $is_noticias_type ) ) {
             return;
         }
         ?>
         <style>
             /* Ocultar pestañas y casillas innecesarias de WooCommerce para dejar solo lo importante */
             #postcustom, #commentsdiv, #commentstatusdiv, #slugdiv, #tagsdiv-product_tag,
-            #product_branddiv, .shipping_options, .linked_product_options, .attribute_options,
+            #product_branddiv, #woocommerce-product-data, #postexcerpt,
+            #fifu_metabox, [id*="fifu"], [id*="external_image"],
+            .shipping_options, .linked_product_options, .attribute_options,
             .advanced_options, ._tax_status_field, ._tax_class_field, ._sale_price_field,
-            label[for="_virtual"], label[for="_downloadable"] {
+            label[for="_virtual"], label[for="_downloadable"],
+            [id*="hostinger"], [class*="hostinger-ai"], #hts_ai_assistant_metabox {
                 display: none !important;
             }
+            <?php if ( ! isset( $_GET['modo_avanzado'] ) ) : ?>
+            /* Editor de Producto en una sola columna centrada (sin barra lateral derecha ni solapamientos) */
+            #poststuff #post-body.columns-2 {
+                margin-right: 0 !important;
+                max-width: 860px !important;
+                margin-left: auto !important;
+            }
+            #poststuff #post-body.columns-2 #post-body-content,
+            #post-body.columns-2 #postbox-container-1,
+            #post-body.columns-2 #postbox-container-2 {
+                float: none !important;
+                width: 100% !important;
+                margin-right: 0 !important;
+                position: relative !important;
+                z-index: 2 !important;
+            }
+            #poststuff #post-body.columns-2 #side-sortables {
+                width: 100% !important;
+                min-height: 0 !important;
+            }
+            /* Estilo unificado Bassfit para todos los recuadros de Producto */
+            #titlediv #title {
+                border-radius: 10px !important;
+                border: 2px solid #cbd5e1 !important;
+                padding: 10px 14px !important;
+                font-size: 20px !important;
+                font-weight: 800 !important;
+                color: #0f172a !important;
+                height: auto !important;
+            }
+            #titlediv #title:focus {
+                border-color: #ff5500 !important;
+                box-shadow: 0 0 0 2px rgba(255, 85, 0, 0.15) !important;
+            }
+            #poststuff .postbox {
+                background: #f8fafc !important;
+                border: 2px solid #cbd5e1 !important;
+                border-radius: 12px !important;
+                overflow: hidden !important;
+                margin-top: 14px !important;
+                margin-bottom: 16px !important;
+                box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+            }
+            #poststuff .postbox .postbox-header {
+                background: #0f172a !important;
+                border-bottom: 2px solid #ff5500 !important;
+                padding: 6px 14px !important;
+            }
+            #poststuff .postbox .postbox-header h2 {
+                color: #ffffff !important;
+                font-weight: 800 !important;
+                font-size: 13px !important;
+                letter-spacing: 0.01em !important;
+            }
+            #poststuff .postbox .handle-actions button,
+            #poststuff .postbox .toggle-indicator {
+                color: #cbd5e1 !important;
+            }
+            #poststuff .postbox .inside {
+                background: #ffffff !important;
+                padding: 14px 16px !important;
+                margin: 0 !important;
+            }
+            #postimagediv, #woocommerce-product-images, #bassfit_featured_product_box {
+                border: 2px solid #ff5500 !important;
+                position: relative !important;
+                z-index: 10 !important;
+            }
+            #submitdiv #major-publishing-actions {
+                background: #f8fafc !important;
+                border-top: 1px solid #e2e8f0 !important;
+                padding: 16px !important;
+            }
+            #submitdiv #publishing-action {
+                display: none !important;
+            }
+            .bf-bottom-action-row {
+                display: block !important;
+                width: 100% !important;
+                margin-top: 10px !important;
+            }
+            .bf-btn-publish-big {
+                width: 100% !important;
+                display: block !important;
+                background: #ff5500 !important;
+                border: 2px solid #e04a00 !important;
+                color: #ffffff !important;
+                font-weight: 800 !important;
+                font-size: 15px !important;
+                padding: 14px 20px !important;
+                border-radius: 10px !important;
+                cursor: pointer !important;
+                text-align: center !important;
+                box-shadow: 0 4px 12px rgba(255, 85, 0, 0.25) !important;
+            }
+            .bf-btn-publish-big:hover { background: #e04a00 !important; }
+            <?php endif; ?>
         </style>
+        <script>
+        jQuery(function($){
+            var $title = $('#titlediv');
+            var $imgBox = $('#postimagediv');
+            var $galBox = $('#woocommerce-product-images');
+            var $featBox = $('#bassfit_featured_product_box');
+            if ($title.length) {
+                if ($featBox.length) {
+                    $featBox.removeClass('closed').insertAfter($title);
+                }
+                if ($galBox.length) {
+                    $galBox.removeClass('closed').insertAfter($title);
+                }
+                if ($imgBox.length) {
+                    $imgBox.removeClass('closed').insertAfter($title);
+                }
+            }
+            $('.postbox').each(function(){
+                var txt = $(this).find('.hndle, h2').first().text().toLowerCase();
+                var fullTxt = $(this).text().toLowerCase();
+                if (
+                    txt.indexOf('tono de voz') !== -1 ||
+                    txt.indexOf('tone of voice') !== -1 ||
+                    txt.indexOf('asistente') !== -1 ||
+                    txt.indexOf('hostinger') !== -1 ||
+                    txt.indexOf('imagen destacada externa') !== -1 ||
+                    txt.indexOf('external featured') !== -1 ||
+                    (fullTxt.indexOf('tono de voz') !== -1 && fullTxt.indexOf('longitud') !== -1)
+                ) {
+                    $(this).hide();
+                }
+            });
+            $('label, th, .form-field').each(function(){
+                var t = $(this).text().trim().toLowerCase();
+                if (t.indexOf('tono de voz') !== -1 || t.indexOf('tone of voice') !== -1 || t === 'longitud' || t.indexOf('longitud:') === 0) {
+                    $(this).closest('.postbox, .form-field, tr, div').hide();
+                }
+            });
+        });
+        </script>
         <?php
+    }
+
+    public function register_featured_product_metabox() {
+        add_meta_box(
+            'bassfit_featured_product_box',
+            '⭐ Destacar en la Página Principal',
+            array( $this, 'render_featured_product_metabox' ),
+            'product',
+            'normal',
+            'high'
+        );
+    }
+
+    public function render_featured_product_metabox( $post ) {
+        $product     = function_exists( 'wc_get_product' ) ? wc_get_product( $post->ID ) : null;
+        $is_featured = $product ? $product->is_featured() : false;
+        wp_nonce_field( 'bassfit_save_featured', 'bassfit_featured_nonce' );
+        ?>
+        <label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;cursor:pointer;padding:6px 0;">
+            <input type="checkbox" name="bassfit_featured_product" value="1" <?php checked( $is_featured ); ?> style="width:18px;height:18px;" />
+            <span>Destacar este producto en la página principal (los destacados rotan automáticamente en el inicio)</span>
+        </label>
+        <?php
+    }
+
+    public function save_featured_product_metabox( $post_id ) {
+        if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+            return;
+        }
+        if ( empty( $_POST['bassfit_featured_nonce'] ) || ! wp_verify_nonce( $_POST['bassfit_featured_nonce'], 'bassfit_save_featured' ) ) {
+            return;
+        }
+        if ( ! current_user_can( 'edit_post', $post_id ) || ! function_exists( 'wc_get_product' ) ) {
+            return;
+        }
+        $product = wc_get_product( $post_id );
+        if ( $product ) {
+            $product->set_featured( ! empty( $_POST['bassfit_featured_product'] ) );
+            $product->save();
+        }
+    }
+
+    public function render_draft_checkbox_in_publish_box( $post ) {
+        if ( ! $post || ! in_array( $post->post_type, array( 'product', 'bassfit_actividad', 'bassfit_aprende', 'post' ), true ) ) {
+            return;
+        }
+        ?>
+        <div class="misc-pub-section" style="padding:12px 16px;border-top:1px solid #f1f5f9;">
+            <input type="hidden" name="bassfit_draft_toggle_present" value="1" />
+            <input type="hidden" id="bassfit_submit_mode" name="bassfit_submit_mode" value="publish" />
+            <div class="bf-bottom-action-row">
+                <button type="button" id="bf_btn_publish_now" class="bf-btn-publish-big">🚀 Publicar en la Web</button>
+            </div>
+        </div>
+        <script>
+        jQuery(function($){
+            $('#bf_btn_publish_now').on('click', function(){
+                $('#bassfit_submit_mode').val('publish');
+                $('#publish').trigger('click');
+            });
+        });
+        </script>
+        <?php
+    }
+
+    public function apply_draft_checkbox_status( $data, $postarr ) {
+        if ( empty( $_POST['bassfit_draft_toggle_present'] ) || empty( $data['post_type'] ) || ! in_array( $data['post_type'], array( 'product', 'bassfit_actividad', 'bassfit_aprende', 'post' ), true ) ) {
+            return $data;
+        }
+        if ( in_array( $data['post_status'], array( 'trash', 'auto-draft', 'inherit' ), true ) ) {
+            return $data;
+        }
+        $mode = sanitize_key( $_POST['bassfit_submit_mode'] ?? 'publish' );
+        if ( 'draft' === $mode ) {
+            $data['post_status'] = 'draft';
+        } elseif ( 'future' !== $data['post_status'] ) {
+            $data['post_status'] = 'publish';
+        }
+        return $data;
     }
 
     public function register_videos_admin_menu() {
@@ -874,8 +1609,12 @@ class Bassfit_Headless_Engine {
     }
 
     public function render_reclamo_metabox( $post ) {
+        $estado     = (string) get_post_meta( $post->ID, '_reclamo_estado', true ) ?: 'PENDIENTE DE RESPUESTA';
+        $respuesta  = (string) get_post_meta( $post->ID, '_reclamo_respuesta', true );
+        $fecha_resp = (string) get_post_meta( $post->ID, '_reclamo_fecha_respuesta', true );
         $fields = array(
             'Código Oficial'        => get_post_meta( $post->ID, '_reclamo_codigo', true ),
+            'Estado'                => $estado,
             'Fecha Legal'           => get_post_meta( $post->ID, '_reclamo_fecha', true ),
             'Nombre / Razón Social' => get_post_meta( $post->ID, '_reclamo_nombre', true ),
             'Documento'             => get_post_meta( $post->ID, '_reclamo_tipo_doc', true ) . ' ' . get_post_meta( $post->ID, '_reclamo_num_doc', true ),
@@ -893,6 +1632,136 @@ class Bassfit_Headless_Engine {
             echo '<tr><th style="width:220px;font-weight:700;">' . esc_html( $label ) . '</th><td>' . nl2br( esc_html( (string) $val ) ) . '</td></tr>';
         }
         echo '</tbody></table>';
+
+        wp_nonce_field( 'bassfit_save_reclamo_resp', 'bassfit_reclamo_resp_nonce' );
+        ?>
+        <div style="margin-top:18px;padding:16px;background:#f8fafc;border:2px solid #ff5500;border-radius:12px;">
+            <h3 style="margin:0 0 8px 0;color:#0f172a;font-size:14px;font-weight:800;">📩 Respuesta Formal de Bassfit Perú (Acciones Adoptadas)</h3>
+            <?php if ( $fecha_resp ) : ?>
+                <p style="margin:0 0 10px 0;color:#047857;font-weight:700;font-size:12px;">✔ Última respuesta registrada el: <?php echo esc_html( $fecha_resp ); ?></p>
+            <?php endif; ?>
+            <textarea name="bassfit_reclamo_respuesta" rows="5" style="width:100%;padding:10px;border-radius:8px;" placeholder="Escribe aquí las acciones adoptadas y la respuesta oficial para el consumidor..."><?php echo esc_textarea( $respuesta ); ?></textarea>
+            <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                <label style="font-weight:600;font-size:13px;">
+                    <input type="checkbox" name="bassfit_reclamo_enviar_email" value="1" checked />
+                    Enviar esta respuesta por correo electrónico al consumidor
+                </label>
+                <button type="submit" name="bassfit_save_reclamo_btn" value="1" class="button button-primary" style="background:#ff5500;border-color:#e04a00;padding:8px 20px;font-weight:800;">
+                    💾 Guardar y Enviar Respuesta
+                </button>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function save_reclamo_response_metabox( $post_id ) {
+        if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+            return;
+        }
+        if ( empty( $_POST['bassfit_reclamo_resp_nonce'] ) || ! wp_verify_nonce( $_POST['bassfit_reclamo_resp_nonce'], 'bassfit_save_reclamo_resp' ) ) {
+            return;
+        }
+        if ( ! current_user_can( 'edit_post', $post_id ) ) {
+            return;
+        }
+        $respuesta = isset( $_POST['bassfit_reclamo_respuesta'] ) ? sanitize_textarea_field( wp_unslash( $_POST['bassfit_reclamo_respuesta'] ) ) : '';
+        if ( '' === trim( $respuesta ) ) {
+            return;
+        }
+
+        $fecha_resp = current_time( 'd/m/Y H:i' );
+        update_post_meta( $post_id, '_reclamo_respuesta', $respuesta );
+        update_post_meta( $post_id, '_reclamo_fecha_respuesta', $fecha_resp );
+        update_post_meta( $post_id, '_reclamo_estado', 'ATENDIDO (' . $fecha_resp . ')' );
+
+        $codigo = (string) get_post_meta( $post_id, '_reclamo_codigo', true );
+        $email  = sanitize_email( (string) get_post_meta( $post_id, '_reclamo_email', true ) );
+        $nombre = (string) get_post_meta( $post_id, '_reclamo_nombre', true );
+
+        // Actualizar también el archivo privado de evidencia (custodia 2 años)
+        $upload_dir = wp_upload_dir();
+        $audit_file = trailingslashit( $upload_dir['basedir'] ) . 'bassfit-private/reclamaciones-audit.json';
+        if ( file_exists( $audit_file ) ) {
+            $existing = json_decode( file_get_contents( $audit_file ), true );
+            if ( is_array( $existing ) ) {
+                foreach ( $existing as &$row ) {
+                    if ( isset( $row['codigo'] ) && $row['codigo'] === $codigo ) {
+                        $row['respuesta']      = $respuesta;
+                        $row['fechaRespuesta'] = $fecha_resp;
+                        $row['estado']         = 'ATENDIDO';
+                    }
+                }
+                unset( $row );
+                file_put_contents( $audit_file, wp_json_encode( $existing, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE ) );
+            }
+        }
+
+        if ( ! empty( $_POST['bassfit_reclamo_enviar_email'] ) && is_email( $email ) ) {
+            $subject = '[BASSFIT PERÚ] Respuesta Oficial a su Hoja de Reclamación N° ' . $codigo;
+            $body    = "Estimado/a {$nombre},\n\n"
+                     . "En atención a su Hoja de Reclamación Virtual N° {$codigo}, le comunicamos la respuesta formal de BASSFIT PERÚ:\n\n"
+                     . "----------------------------------------------------------------\n"
+                     . "{$respuesta}\n"
+                     . "----------------------------------------------------------------\n"
+                     . "Fecha de respuesta: {$fecha_resp}\n\n"
+                     . "Atentamente,\n"
+                     . "Equipo de Atención al Cliente — BASSFIT PERÚ (BassFit S.A.C. · RUC: 20615866459)\n";
+            @wp_mail( $email, $subject, $body );
+        }
+    }
+
+    public function render_reclamaciones_export_button( $which ) {
+        global $typenow;
+        if ( 'top' !== $which || 'bassfit_reclamo' !== $typenow ) {
+            return;
+        }
+        $url = wp_nonce_url( admin_url( 'admin-post.php?action=bassfit_export_reclamaciones' ), 'bassfit_export_rec' );
+        echo '<div class="alignleft actions"><a href="' . esc_url( $url ) . '" class="button button-primary" style="background:#ff5500;border-color:#e04a00;">📥 Descargar Excel / CSV (Respaldo 2 años)</a></div>';
+    }
+
+    public function handle_export_reclamaciones_csv() {
+        if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_die( 'No autorizado', 403 );
+        }
+        check_admin_referer( 'bassfit_export_rec' );
+
+        $posts = get_posts( array(
+            'post_type'      => 'bassfit_reclamo',
+            'post_status'    => array( 'publish', 'draft', 'private' ),
+            'posts_per_page' => -1,
+            'orderby'        => 'date',
+            'order'          => 'DESC',
+        ) );
+
+        header( 'Content-Type: text/csv; charset=utf-8' );
+        header( 'Content-Disposition: attachment; filename=libro-reclamaciones-bassfit-' . gmdate( 'Y-m-d' ) . '.csv' );
+        $out = fopen( 'php://output', 'w' );
+        fwrite( $out, "\xEF\xBB\xBF" );
+        fputcsv( $out, array( 'Código', 'Fecha Registro', 'Estado', 'Consumidor', 'Tipo Doc', 'N° Doc', 'Teléfono', 'Email', 'Dirección', 'Bien', 'Descripción Bien', 'Monto S/', 'Tipo (Reclamo/Queja)', 'Detalle', 'Pedido', 'Respuesta Bassfit', 'Fecha Respuesta' ) );
+        foreach ( $posts as $p ) {
+            $id = $p->ID;
+            fputcsv( $out, array(
+                get_post_meta( $id, '_reclamo_codigo', true ),
+                get_post_meta( $id, '_reclamo_fecha', true ),
+                get_post_meta( $id, '_reclamo_estado', true ),
+                get_post_meta( $id, '_reclamo_nombre', true ),
+                get_post_meta( $id, '_reclamo_tipo_doc', true ),
+                get_post_meta( $id, '_reclamo_num_doc', true ),
+                get_post_meta( $id, '_reclamo_telefono', true ),
+                get_post_meta( $id, '_reclamo_email', true ),
+                get_post_meta( $id, '_reclamo_direccion', true ),
+                get_post_meta( $id, '_reclamo_tipo_bien', true ),
+                get_post_meta( $id, '_reclamo_descripcion_bien', true ),
+                get_post_meta( $id, '_reclamo_monto', true ),
+                get_post_meta( $id, '_reclamo_tipo_reclamo', true ),
+                get_post_meta( $id, '_reclamo_detalle', true ),
+                get_post_meta( $id, '_reclamo_pedido', true ),
+                get_post_meta( $id, '_reclamo_respuesta', true ),
+                get_post_meta( $id, '_reclamo_fecha_respuesta', true ),
+            ) );
+        }
+        fclose( $out );
+        exit;
     }
 
     /**
@@ -1066,6 +1935,58 @@ class Bassfit_Headless_Engine {
             echo wp_json_encode( $res );
             exit;
         }
+        if ( '/api/payment-methods' === $uri && 'GET' === $_SERVER['REQUEST_METHOD'] ) {
+            $payload = $this->payments_manager
+                ? $this->payments_manager->get_public_methods_payload()
+                : array( 'enabled' => false, 'currency' => 'PEN', 'igvRate' => 0.18, 'methods' => array() );
+            status_header( 200 );
+            nocache_headers();
+            header( 'Content-Type: application/json; charset=utf-8' );
+            echo wp_json_encode( $payload );
+            exit;
+        }
+        if ( '/api/payments/verify-izipay' === $uri && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
+            $raw  = file_get_contents( 'php://input' );
+            $data = json_decode( $raw, true );
+            $kr_a = is_array( $data ) ? (string) ( $data['krAnswer'] ?? ( $data['kr-answer'] ?? '' ) ) : '';
+            $kr_h = is_array( $data ) ? (string) ( $data['krHash'] ?? ( $data['kr-hash'] ?? '' ) ) : '';
+            $res  = $this->payments_manager
+                ? $this->payments_manager->process_izipay_answer( $kr_a, $kr_h )
+                : array( 'status' => 503, 'body' => array( 'error' => 'Módulo de pagos no disponible.' ) );
+            status_header( $res['status'] );
+            nocache_headers();
+            header( 'Content-Type: application/json; charset=utf-8' );
+            echo wp_json_encode( $res['body'] );
+            exit;
+        }
+        if ( '/api/payments/verify-culqi' === $uri && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
+            $raw  = file_get_contents( 'php://input' );
+            $data = json_decode( $raw, true );
+            $res  = $this->payments_manager
+                ? $this->payments_manager->process_culqi_verification( is_array( $data ) ? $data : array() )
+                : array( 'status' => 503, 'body' => array( 'error' => 'Módulo de pagos no disponible.' ) );
+            status_header( $res['status'] );
+            nocache_headers();
+            header( 'Content-Type: application/json; charset=utf-8' );
+            echo wp_json_encode( $res['body'] );
+            exit;
+        }
+        if ( '/api/orders/status' === $uri && 'GET' === $_SERVER['REQUEST_METHOD'] ) {
+            $oid  = isset( $_GET['orderId'] ) ? absint( $_GET['orderId'] ) : 0;
+            $okey = isset( $_GET['orderKey'] ) ? sanitize_text_field( wp_unslash( $_GET['orderKey'] ) ) : '';
+            $ord  = function_exists( 'wc_get_order' ) ? wc_get_order( $oid ) : false;
+            if ( ! $ord || '' === $okey || ! hash_equals( $ord->get_order_key(), $okey ) ) {
+                status_header( 404 );
+                header( 'Content-Type: application/json; charset=utf-8' );
+                echo wp_json_encode( array( 'error' => 'Pedido no encontrado.' ) );
+                exit;
+            }
+            status_header( 200 );
+            nocache_headers();
+            header( 'Content-Type: application/json; charset=utf-8' );
+            echo wp_json_encode( array( 'success' => true, 'summary' => Bassfit_Payments_Manager::build_order_summary( $ord ) ) );
+            exit;
+        }
     }
 
     public function handle_reclamacion_submission( WP_REST_Request $request ) {
@@ -1087,8 +2008,7 @@ class Bassfit_Headless_Engine {
         $tipo_reclamo    = sanitize_text_field( $data['tipoReclamo'] ?? 'reclamo' );
         $detalle         = sanitize_textarea_field( $data['detalle'] ?? '' );
         $pedido          = sanitize_textarea_field( $data['pedido'] ?? '' );
-        $codigo          = sanitize_text_field( $data['codigo'] ?? '' );
-        $fecha           = sanitize_text_field( $data['fecha'] ?? current_time( 'mysql' ) );
+        $fecha           = current_time( 'd/m/Y H:i' );
 
         if ( empty( $nombre ) || empty( $num_doc ) || empty( $email ) || empty( $detalle ) ) {
             return array(
@@ -1097,10 +2017,13 @@ class Bassfit_Headless_Engine {
             );
         }
 
-        if ( empty( $codigo ) ) {
-            $prefijo = ( 'queja' === strtolower( $tipo_reclamo ) ) ? 'QUE' : 'REC';
-            $codigo  = $prefijo . '-2026-' . wp_rand( 1000, 9999 );
-        }
+        // Numeración correlativa oficial en WordPress (sin duplicados)
+        $year    = gmdate( 'Y' );
+        $seq_key = 'bassfit_reclamo_seq_' . $year;
+        $seq     = (int) get_option( $seq_key, 0 ) + 1;
+        update_option( $seq_key, $seq, false );
+        $prefijo = ( 'queja' === strtolower( $tipo_reclamo ) ) ? 'QUE' : 'REC';
+        $codigo  = sprintf( '%s-%s-%06d', $prefijo, $year, $seq );
 
         // 1. Guardar en WordPress Admin (Custom Post Type: bassfit_reclamo)
         $post_id = wp_insert_post( array(
@@ -1161,6 +2084,7 @@ class Bassfit_Headless_Engine {
         $subject = '[BASSFIT PERÚ] Constancia de Hoja de Reclamación Virtual N° ' . $codigo;
         $message = "CONSTANCIA OFICIAL DE HOJA DE RECLAMACIÓN VIRTUAL - BASSFIT PERÚ\n"
                  . "================================================================\n"
+                 . "Proveedor: BassFit S.A.C. | RUC: 20615866459\n"
                  . "Código Oficial: {$codigo}\n"
                  . "Fecha y Hora: {$fecha}\n"
                  . "Consumidor: {$nombre} ({$tipo_doc}: {$num_doc})\n"
@@ -1179,6 +2103,7 @@ class Bassfit_Headless_Engine {
             'body'   => array(
                 'success' => true,
                 'codigo'  => $codigo,
+                'fecha'   => $fecha,
                 'postId'  => $post_id,
                 'message' => 'Hoja de Reclamación registrada oficialmente en el sistema de Bassfit Perú.',
             ),
@@ -1194,7 +2119,25 @@ class Bassfit_Headless_Engine {
     public function process_checkout_data( array $data ) {
         // Inventario centralizado: validación de stock con bloqueo anti-sobreventa (mu-plugin bassfit-inventory.php).
         if ( class_exists( 'Bassfit_Inventory' ) ) {
-            return Bassfit_Inventory::process_checkout( $data, array( $this, 'is_consultative_product' ) );
+            $inv_res        = Bassfit_Inventory::process_checkout( $data, array( $this, 'is_consultative_product' ) );
+            $payment_method = sanitize_key( $data['paymentMethod'] ?? 'whatsapp' );
+
+            if ( 200 === (int) ( $inv_res['status'] ?? 0 ) && ! empty( $inv_res['body']['orderId'] ) && $this->payments_manager ) {
+                $order = wc_get_order( (int) $inv_res['body']['orderId'] );
+                if ( $order ) {
+                    $payment_res = $this->payments_manager->attach_payment_to_order( $order, $payment_method );
+                    if ( is_wp_error( $payment_res ) ) {
+                        $err_data = $payment_res->get_error_data();
+                        $order->update_status( 'cancelled', 'Cancelado al fallar inicio de pasarela: ' . $payment_res->get_error_message() );
+                        return array(
+                            'status' => is_array( $err_data ) && ! empty( $err_data['status'] ) ? (int) $err_data['status'] : 400,
+                            'body'   => array( 'error' => $payment_res->get_error_message() ),
+                        );
+                    }
+                    $inv_res['body']['payment'] = $payment_res;
+                }
+            }
+            return $inv_res;
         }
 
         if ( ! function_exists( 'wc_create_order' ) ) {
@@ -1253,6 +2196,29 @@ class Bassfit_Headless_Engine {
         }
 
         $order->calculate_totals();
+
+        $payment_method = sanitize_key( $data['paymentMethod'] ?? 'whatsapp' );
+        if ( $this->payments_manager && 'whatsapp' !== $payment_method ) {
+            $payment_res = $this->payments_manager->attach_payment_to_order( $order, $payment_method );
+            if ( is_wp_error( $payment_res ) ) {
+                $err_data = $payment_res->get_error_data();
+                $order->delete( true );
+                return array(
+                    'status' => is_array( $err_data ) && ! empty( $err_data['status'] ) ? (int) $err_data['status'] : 400,
+                    'body'   => array( 'error' => $payment_res->get_error_message() ),
+                );
+            }
+            return array(
+                'status' => 200,
+                'body'   => array(
+                    'success' => true,
+                    'orderId' => $order->get_id(),
+                    'total'   => $order->get_total(),
+                    'payment' => $payment_res,
+                ),
+            );
+        }
+
         $order->update_status( 'pending', 'Pedido creado desde la plataforma web Bassfit Perú.' );
 
         return array(
@@ -1283,9 +2249,43 @@ class Bassfit_Headless_Engine {
         ) );
         $list = array();
         foreach ( $wc_products as $p ) {
-            $pid = $p->get_id();
-            $img_id = $p->get_image_id();
-            $img_url = $img_id ? (string) wp_get_attachment_url( $img_id ) : 'images/brand/logo-bassfit-oficial.jpg';
+            $pid      = $p->get_id();
+            $all_imgs = array();
+            $main_id  = (int) $p->get_image_id();
+            if ( $main_id ) {
+                $u = (string) wp_get_attachment_url( $main_id );
+                if ( '' !== $u ) {
+                    $all_imgs[] = $u;
+                }
+            }
+            $gallery_ids = $p->get_gallery_image_ids();
+            if ( ! empty( $gallery_ids ) && is_array( $gallery_ids ) ) {
+                foreach ( $gallery_ids as $gid ) {
+                    $gu = (string) wp_get_attachment_url( (int) $gid );
+                    if ( '' !== $gu && ! in_array( $gu, $all_imgs, true ) ) {
+                        $all_imgs[] = $gu;
+                    }
+                }
+            }
+            if ( empty( $all_imgs ) ) {
+                $raw_desc = (string) $p->get_description() . ' ' . (string) $p->get_short_description();
+                if ( preg_match_all( '/wp-image-(\d+)/i', $raw_desc, $m_ids ) && ! empty( $m_ids[1] ) ) {
+                    foreach ( $m_ids[1] as $mid ) {
+                        $du = (string) wp_get_attachment_url( (int) $mid );
+                        if ( '' !== $du && ! in_array( $du, $all_imgs, true ) ) {
+                            $all_imgs[] = $du;
+                        }
+                    }
+                } elseif ( preg_match_all( '/<img[^>]+src=["\']([^"\']+)["\']/i', $raw_desc, $m_srcs ) && ! empty( $m_srcs[1] ) ) {
+                    foreach ( $m_srcs[1] as $ms ) {
+                        $du = esc_url_raw( $ms );
+                        if ( '' !== $du && ! in_array( $du, $all_imgs, true ) ) {
+                            $all_imgs[] = $du;
+                        }
+                    }
+                }
+            }
+            $img_url = ! empty( $all_imgs ) ? $all_imgs[0] : 'images/brand/logo-bassfit-oficial.jpg';
             $terms = get_the_terms( $pid, 'product_cat' );
             $cat_slug = 'entrenamiento-fuerza';
             $cat_label = 'Implementos Bassfit';
@@ -1316,8 +2316,10 @@ class Bassfit_Headless_Engine {
                 'purchasable'      => $avail ? (bool) $avail['purchasable'] : null,
                 'lowStockThreshold'=> $avail ? (int) $avail['threshold'] : null,
                 'saleMode'         => $this->is_consultative_product( $pid ) ? 'consultative_whatsapp' : 'direct_cart',
+                'featured'         => (bool) $p->is_featured(),
                 'videoUrl'         => (string) get_post_meta( $pid, '_bassfit_intro_video_url', true ),
                 'imageUrl'         => $img_url ? $img_url : 'images/brand/logo-bassfit-oficial.jpg',
+                'images'           => ! empty( $all_imgs ) ? $all_imgs : array(),
                 'shortDescription' => $short_desc ? $short_desc : 'Implemento oficial del catálogo Bassfit Perú.',
                 'categorySlug'     => $cat_slug,
                 'categoryLabel'    => $cat_label,
@@ -1377,12 +2379,68 @@ class Bassfit_Headless_Engine {
             );
         }
 
+        $wp_events = array();
+        $act_posts = get_posts( array(
+            'post_type'      => 'bassfit_actividad',
+            'post_status'    => 'publish',
+            'posts_per_page' => 30,
+        ) );
+        foreach ( $act_posts as $ap ) {
+            $thumb = get_the_post_thumbnail_url( $ap->ID, 'large' );
+            $fb    = (string) get_post_meta( $ap->ID, '_bf_act_image_fallback', true );
+            $mod   = get_post_meta( $ap->ID, '_bf_act_modality', true ) ?: 'Presencial';
+            $wp_events[] = array(
+                'id'          => 'wp-evt-' . $ap->ID,
+                'title'       => $ap->post_title,
+                'category'    => get_post_meta( $ap->ID, '_bf_act_category', true ) ?: 'Entrenamientos especiales',
+                'modality'    => $mod,
+                'date'        => get_post_meta( $ap->ID, '_bf_act_date', true ) ?: 'Próximamente',
+                'time'        => get_post_meta( $ap->ID, '_bf_act_time', true ) ?: 'Por confirmar',
+                'location'    => get_post_meta( $ap->ID, '_bf_act_location', true ) ?: 'Lima, Perú',
+                'isVirtual'   => ( 'Online' === $mod ),
+                'description' => wp_strip_all_tags( $ap->post_content ),
+                'instructor'  => get_post_meta( $ap->ID, '_bf_act_instructor', true ) ?: 'Head Coach Bassfit',
+                'price'       => get_post_meta( $ap->ID, '_bf_act_price', true ) ?: 'Gratuito para Clientes Bassfit',
+                'image'       => $thumb ? $thumb : ( $fb ?: 'images/hero_banner_tecnica.jpg' ),
+                'featured'    => true,
+            );
+        }
+
+        $wp_tutorials = array();
+        $apr_posts    = get_posts( array(
+            'post_type'      => 'bassfit_aprende',
+            'post_status'    => 'publish',
+            'posts_per_page' => 30,
+        ) );
+        foreach ( $apr_posts as $tp ) {
+            $thumb = get_the_post_thumbnail_url( $tp->ID, 'large' );
+            $fb    = (string) get_post_meta( $tp->ID, '_bf_apr_image_fallback', true );
+            $wp_tutorials[] = array(
+                'id'          => 'wp-tut-' . $tp->ID,
+                'slug'        => $tp->post_name ?: ( 'tutorial-' . $tp->ID ),
+                'title'       => $tp->post_title,
+                'category'    => get_post_meta( $tp->ID, '_bf_apr_category', true ) ?: 'Entrenamiento & Técnica',
+                'duration'    => get_post_meta( $tp->ID, '_bf_apr_duration', true ) ?: '05:00 min',
+                'image'       => $thumb ? $thumb : ( $fb ?: 'images/mockup_vlog_hd.jpg' ),
+                'description' => wp_strip_all_tags( $tp->post_content ),
+                'badge'       => 'TUTORIAL BASSFIT',
+                'coachName'   => 'Head Coach Bassfit',
+                'coachRole'   => 'Especialista Bassfit Perú',
+                'videoUrl'    => (string) get_post_meta( $tp->ID, '_bf_apr_video_url', true ),
+                'keySteps'    => array( 'Sigue las indicaciones del coach paso a paso.' ),
+            );
+        }
+
         return array(
             'updatedAt'           => current_time( 'mysql' ),
             'count'               => count( $list ),
             'mainRoutineVideoUrl' => $main_video,
             'uploadedVideos'      => $uploaded_videos,
             'posts'               => $posts_list,
+            'events'              => $wp_events,
+            'eventsSynced'        => (bool) get_option( 'bassfit_seeded_noticias_v1' ),
+            'tutorials'           => $wp_tutorials,
+            'tutorialsSynced'     => (bool) get_option( 'bassfit_seeded_noticias_v1' ),
             'products'            => $list,
         );
     }
@@ -1407,7 +2465,29 @@ class Bassfit_Headless_Engine {
     public function allow_all_web_image_mimes( $mimes ) {
         $mimes['webp'] = 'image/webp';
         $mimes['avif'] = 'image/avif';
+        $mimes['heic'] = 'image/heic';
+        $mimes['heif'] = 'image/heif';
+        $mimes['bmp']  = 'image/bmp';
         return $mimes;
+    }
+
+    public function fix_modern_image_filetype_check( $data, $file, $filename, $mimes ) {
+        if ( ! empty( $data['ext'] ) && ! empty( $data['type'] ) ) {
+            return $data;
+        }
+        $ext = strtolower( pathinfo( (string) $filename, PATHINFO_EXTENSION ) );
+        $map = array(
+            'webp' => 'image/webp',
+            'avif' => 'image/avif',
+            'heic' => 'image/heic',
+            'heif' => 'image/heif',
+            'bmp'  => 'image/bmp',
+        );
+        if ( isset( $map[ $ext ] ) ) {
+            $data['ext']  = $ext;
+            $data['type'] = $map[ $ext ];
+        }
+        return $data;
     }
 
     /**
@@ -1415,10 +2495,11 @@ class Bassfit_Headless_Engine {
      * manteniendo 100% la proporción original (sin recortes).
      */
     public function auto_normalize_uploaded_image( $upload ) {
-        if ( empty( $upload['file'] ) || empty( $upload['type'] ) ) {
+        if ( empty( $upload['file'] ) || empty( $upload['type'] ) || ! empty( $upload['error'] ) ) {
             return $upload;
         }
-        if ( strpos( $upload['type'], 'image/' ) !== 0 || strpos( $upload['type'], 'svg' ) !== false ) {
+        $supported_types = array( 'image/jpeg', 'image/png', 'image/webp' );
+        if ( ! in_array( strtolower( (string) $upload['type'] ), $supported_types, true ) ) {
             return $upload;
         }
 
@@ -1427,33 +2508,147 @@ class Bassfit_Headless_Engine {
             return $upload;
         }
 
-        $editor = wp_get_image_editor( $file_path );
-        if ( is_wp_error( $editor ) ) {
+        try {
+            $editor = wp_get_image_editor( $file_path );
+            if ( is_wp_error( $editor ) ) {
+                return $upload;
+            }
+
+            if ( method_exists( $editor, 'maybe_exif_rotate' ) ) {
+                $editor->maybe_exif_rotate();
+            }
+
+            $size    = $editor->get_size();
+            $max_dim = 1400;
+            if ( is_array( $size ) && ( (int) $size['width'] > $max_dim || (int) $size['height'] > $max_dim ) ) {
+                $editor->resize( $max_dim, $max_dim, false );
+            }
+
+            $editor->set_quality( 85 );
+            $saved = $editor->save( $file_path );
+            if ( ! is_wp_error( $saved ) && ! empty( $saved['path'] ) ) {
+                $upload['file'] = $saved['path'];
+                if ( ! empty( $saved['mime-type'] ) ) {
+                    $upload['type'] = $saved['mime-type'];
+                }
+            }
+        } catch ( \Throwable $e ) {
             return $upload;
         }
 
-        // Endereza fotos verticales tomadas desde celular (iPhone/Android) según su metadato EXIF
-        if ( method_exists( $editor, 'maybe_exif_rotate' ) ) {
-            $editor->maybe_exif_rotate();
-        }
+        return $upload;
+    }
 
-        $size = $editor->get_size();
-        $max_dim = 1400;
-        if ( is_array( $size ) && ( (int) $size['width'] > $max_dim || (int) $size['height'] > $max_dim ) ) {
-            // crop = false asegura que NUNCA se recorte la imagen
-            $editor->resize( $max_dim, $max_dim, false );
+    /**
+     * Obtiene la IP del cliente de forma segura para control de intentos en wp-login.php.
+     */
+    private function get_wp_login_client_ip() {
+        $candidates = array();
+        if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
+            $candidates[] = sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) );
         }
-
-        $editor->set_quality( 85 );
-        $saved = $editor->save( $file_path );
-        if ( ! is_wp_error( $saved ) && ! empty( $saved['path'] ) ) {
-            $upload['file'] = $saved['path'];
-            if ( ! empty( $saved['mime-type'] ) ) {
-                $upload['type'] = $saved['mime-type'];
+        if ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
+            $parts = explode( ',', sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) );
+            if ( ! empty( $parts[0] ) ) {
+                $candidates[] = trim( $parts[0] );
             }
         }
+        if ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
+            $candidates[] = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
+        }
+        foreach ( $candidates as $ip ) {
+            if ( filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+                return $ip;
+            }
+        }
+        return '0.0.0.0';
+    }
 
-        return $upload;
+    /**
+     * Bloquea temporalmente (15 min) tras 5 intentos fallidos en wp-login.php por IP o usuario.
+     */
+    public function check_wp_login_brute_force( $user, $username, $password ) {
+        if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+            return $user;
+        }
+        if ( '' === (string) $username && '' === (string) $password ) {
+            return $user;
+        }
+
+        $ip       = $this->get_wp_login_client_ip();
+        $key_ip   = 'bf_wp_ip_' . md5( $ip );
+        $attempts = (int) get_transient( $key_ip );
+
+        $user_attempts = 0;
+        $norm_user     = strtolower( trim( (string) $username ) );
+        if ( '' !== $norm_user ) {
+            $user_attempts = (int) get_transient( 'bf_wp_usr_' . md5( $norm_user ) );
+        }
+
+        if ( $attempts >= 5 || $user_attempts >= 5 ) {
+            return new WP_Error(
+                'bassfit_login_locked',
+                'Demasiados intentos fallidos. Por seguridad, espera 15 minutos antes de volver a intentarlo.'
+            );
+        }
+
+        return $user;
+    }
+
+    /**
+     * Registra cada intento fallido en wp-login.php durante una ventana de 15 minutos.
+     */
+    public function record_wp_login_failure( $username, $error = null ) {
+        if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+            return;
+        }
+        if ( $error instanceof WP_Error && 'bassfit_login_locked' === $error->get_error_code() ) {
+            return;
+        }
+
+        $ttl    = 15 * MINUTE_IN_SECONDS;
+        $ip     = $this->get_wp_login_client_ip();
+        $key_ip = 'bf_wp_ip_' . md5( $ip );
+        set_transient( $key_ip, ( (int) get_transient( $key_ip ) ) + 1, $ttl );
+
+        $norm_user = strtolower( trim( (string) $username ) );
+        if ( '' !== $norm_user ) {
+            $key_usr = 'bf_wp_usr_' . md5( $norm_user );
+            set_transient( $key_usr, ( (int) get_transient( $key_usr ) ) + 1, $ttl );
+        }
+    }
+
+    /**
+     * Limpia los contadores de intentos fallidos cuando el inicio de sesión es exitoso.
+     */
+    public function clear_wp_login_failures( $user_login, $user = null ) {
+        $ip = $this->get_wp_login_client_ip();
+        delete_transient( 'bf_wp_ip_' . md5( $ip ) );
+
+        $norm_user = strtolower( trim( (string) $user_login ) );
+        if ( '' !== $norm_user ) {
+            delete_transient( 'bf_wp_usr_' . md5( $norm_user ) );
+        }
+        if ( $user instanceof WP_User && ! empty( $user->user_email ) ) {
+            delete_transient( 'bf_wp_usr_' . md5( strtolower( trim( $user->user_email ) ) ) );
+        }
+    }
+
+    /**
+     * Oculta mensajes que revelen si el usuario o la contraseña son incorrectos.
+     */
+    public function sanitize_wp_login_errors( $errors, $redirect_to = '' ) {
+        if ( ! ( $errors instanceof WP_Error ) ) {
+            return $errors;
+        }
+        $code = $errors->get_error_code();
+        if ( in_array( $code, array( 'invalid_username', 'invalid_email', 'incorrect_password' ), true ) ) {
+            return new WP_Error(
+                'bassfit_invalid_login',
+                'Usuario o contraseña incorrectos. Verifica tus datos e inténtalo nuevamente.'
+            );
+        }
+        return $errors;
     }
 }
 

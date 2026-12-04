@@ -6,6 +6,38 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="X-Content-Type-Options" content="nosniff" />
   <title>BASSFIT | Catálogo Oficial de Implementos y Entrenamientos</title>
+  <meta name="description" content="Fitness sin límites de edad. Planes de fuerza, calistenia y entrenamiento personalizado 1 a 1, barras 8 en 1, fajas y equipamiento deportivo oficial en Perú." />
+  <link rel="icon" type="image/png" href="images/brand/favicon.png?v=1" />
+  <link rel="apple-touch-icon" href="images/brand/favicon.png?v=1" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="BASSFIT Perú" />
+  <meta property="og:title" content="BASSFIT | Fitness sin límites de edad" />
+  <meta property="og:description" content="Planes de entrenamiento personalizado, calistenia, barras 8 en 1, fajas y equipamiento deportivo oficial con envíos a todo el Perú." />
+  <meta property="og:url" content="https://bassfitperu.com/" />
+  <meta property="og:image" content="https://bassfitperu.com/images/brand/og-bassfit.jpg?v=1" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="BASSFIT | Fitness sin límites de edad" />
+  <meta name="twitter:description" content="Planes de entrenamiento personalizado, barras 8 en 1 y equipamiento deportivo oficial en Perú." />
+  <meta name="twitter:image" content="https://bassfitperu.com/images/brand/og-bassfit.jpg?v=1" />
+  <style>
+    @media print {
+      body * { visibility: hidden !important; }
+      #bf-libro-print-area, #bf-libro-print-area * { visibility: visible !important; }
+      #bf-libro-print-area {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        max-height: none !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
@@ -2229,33 +2261,36 @@ function renderLibroModal(isLibroOpen, setIsLibroOpen, libroForm, setLibroForm, 
       alert("Por favor completa todos los campos obligatorios del Libro de Reclamaciones.");
       return;
     }
-    const correlativo = String(Math.floor(1000 + Math.random() * 9000));
-    const prefijo = libroForm.tipoReclamo === "reclamo" ? "REC" : "QUE";
-    const codigo = `${prefijo}-2026-${correlativo}`;
-    const fecha = new Date().toLocaleString("es-PE", { dateStyle: "long", timeStyle: "short" });
-    const record = { ...libroForm, codigo, fecha };
-
-    try {
-      const prev = JSON.parse(localStorage.getItem("bassfit_libro_reclamaciones") || "[]");
-      prev.push(record);
-      localStorage.setItem("bassfit_libro_reclamaciones", JSON.stringify(prev));
-    } catch(err) {}
-
-    try {
-      fetch("/api/reclamaciones", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(record)
-      }).catch(function(){});
-    } catch(apiErr) {}
-
-    setLibroSubmitted(record);
+    const fechaLocal = new Date().toLocaleString("es-PE", { dateStyle: "long", timeStyle: "short" });
+    fetch("/api/reclamaciones", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...libroForm, fecha: fechaLocal })
+    })
+      .then(r => r.json())
+      .then(res => {
+        if (!res || !res.success || !res.codigo) {
+          alert((res && res.error) ? res.error : "No se pudo registrar la hoja de reclamación. Intenta nuevamente.");
+          return;
+        }
+        const record = { ...libroForm, codigo: res.codigo, fecha: res.fecha || fechaLocal };
+        try {
+          const prev = JSON.parse(localStorage.getItem("bassfit_libro_reclamaciones") || "[]");
+          prev.push(record);
+          localStorage.setItem("bassfit_libro_reclamaciones", JSON.stringify(prev));
+        } catch(err) {}
+        setLibroSubmitted(record);
+      })
+      .catch(() => {
+        alert("Error de conexión al registrar la hoja de reclamación. Intenta nuevamente.");
+      });
   };
 
   return /*#__PURE__*/React.createElement("div", {
     className: "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fade-in",
     onClick: () => { setIsLibroOpen(false); setLibroSubmitted(null); }
   }, /*#__PURE__*/React.createElement("div", {
+    id: libroSubmitted ? "bf-libro-print-area" : undefined,
     className: "bg-white rounded-3xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200 text-left",
     onClick: e => e.stopPropagation()
   }, /*#__PURE__*/React.createElement("div", {
@@ -2291,7 +2326,7 @@ function renderLibroModal(isLibroOpen, setIsLibroOpen, libroForm, setLibroForm, 
   }, /*#__PURE__*/React.createElement("span", null, "⚖️"), /*#__PURE__*/React.createElement("span", null, "Plazo Legal de Respuesta (Ley N° 31435):")), /*#__PURE__*/React.createElement("p", {
     className: "text-slate-300 text-[11px] leading-relaxed"
   }, "De conformidad con la Ley N° 31435 que modificó el Código de Protección y Defensa del Consumidor, BASSFIT PERÚ dará respuesta a su ", libroSubmitted.tipoReclamo, " en un plazo máximo de ", /*#__PURE__*/React.createElement("strong", { className: "text-white underline" }, "quince (15) días hábiles improrrogables"), " a través de su correo: ", /*#__PURE__*/React.createElement("strong", { className: "text-orange-300" }, libroSubmitted.email), ".")), /*#__PURE__*/React.createElement("div", {
-    className: "flex flex-wrap items-center justify-center gap-2 pt-2"
+    className: "no-print flex flex-wrap items-center justify-center gap-2 pt-2"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => window.print(),
@@ -2485,6 +2520,9 @@ function App() {
   const [searchQuery, setSearchQuery] = useState(() => { try { const p = new URLSearchParams(window.location.search).get("q"); if (p) return p; } catch(e) {} return ""; });
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [featuredOffset, setFeaturedOffset] = useState(0);
+  const [mobileProductVideoUrl, setMobileProductVideoUrl] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedArticle, setSelectedArticle] = useState(null);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
@@ -2532,6 +2570,64 @@ function App() {
     return 0;
   });
   const [touchStartX, setTouchStartX] = useState(null);
+  const [onlinePaymentConfig, setOnlinePaymentConfig] = useState({ enabled: false, mode: "sandbox", currency: "PEN", igvRate: 0.18, methods: [] });
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("");
+  const [paymentOrderResult, setPaymentOrderResult] = useState(null);
+  const [izipaySession, setIzipaySession] = useState(null);
+  const [paymentGatewayError, setPaymentGatewayError] = useState("");
+  const [orderConfirmationSummary, setOrderConfirmationSummary] = useState(null);
+  useEffect(() => {
+    fetch("/api/payment-methods?_t=" + Date.now())
+      .then(r => (r.ok ? r.json() : null))
+      .then(cfg => {
+        if (cfg && typeof cfg.enabled === "boolean") {
+          setOnlinePaymentConfig(cfg);
+          if (cfg.enabled && Array.isArray(cfg.methods) && cfg.methods.length > 0) {
+            setSelectedPaymentMethod(cfg.methods[0].id);
+          }
+        }
+      })
+      .catch(() => {});
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const retOid = sp.get("orderId");
+      const retKey = sp.get("orderKey");
+      const retPid = sp.get("payment_id") || sp.get("collection_id") || "";
+      if (sp.get("bf_pay_return") && retOid && retKey) {
+        fetch(`/api/orders/status?orderId=${encodeURIComponent(retOid)}&orderKey=${encodeURIComponent(retKey)}&payment_id=${encodeURIComponent(retPid)}`)
+          .then(r => (r.ok ? r.json() : null))
+          .then(res => {
+            if (res && res.success && res.summary) {
+              setOrderConfirmationSummary(res.summary);
+              if (res.summary.isPaid) setCart([]);
+            }
+          })
+          .catch(() => {});
+      }
+    } catch (e) {}
+  }, []);
+  const headerLogoRef = React.useRef(null);
+  const [introPhase, setIntroPhase] = useState(() => activeTab === "home" ? "show" : "done");
+  const [logoFlyTarget, setLogoFlyTarget] = useState(null);
+  useEffect(() => {
+    if (introPhase !== "show") return;
+    const t1 = setTimeout(() => {
+      let rect = headerLogoRef.current ? headerLogoRef.current.getBoundingClientRect() : null;
+      if (!rect || rect.width === 0) {
+        rect = { left: 24, top: 12, width: 79, height: 56 };
+      }
+      setLogoFlyTarget({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+      setIntroPhase("fly");
+    }, 850);
+    return () => clearTimeout(t1);
+  }, [introPhase]);
+  useEffect(() => {
+    if (introPhase !== "fly") return;
+    const t2 = setTimeout(() => {
+      setIntroPhase("done");
+    }, 1000);
+    return () => clearTimeout(t2);
+  }, [introPhase]);
 
   // ==========================================
   // CUSTOMER AUTH & PORTAL STATES (Ley 29733)
@@ -2930,6 +3026,17 @@ function App() {
             }
           });
         }
+        if (data.eventsSynced && Array.isArray(data.events)) {
+          COMMUNITY_EVENTS_DATA.length = 0;
+          COMMUNITY_EVENTS_DATA.push(...data.events);
+          setEventsList([...COMMUNITY_EVENTS_DATA]);
+          changed = true;
+        }
+        if (data.tutorialsSynced && Array.isArray(data.tutorials)) {
+          TUTORIALS_DATA.length = 0;
+          TUTORIALS_DATA.push(...data.tutorials);
+          changed = true;
+        }
         if (Array.isArray(data.posts) && data.posts.length > 0) {
           data.posts.forEach(wpPost => {
             const existingArt = EVERGREEN_ARTICLES.find(a => a.slug === wpPost.slug || a.title === wpPost.title);
@@ -2993,12 +3100,22 @@ function App() {
                 local.shortDescription = wcProd.shortDescription;
                 changed = true;
               }
-              if (wcProd.imageUrl && !wcProd.imageUrl.includes("/bassfit-catalog/") && !wcProd.imageUrl.includes("logo-bassfit-oficial.jpg")) {
+              const customImgs = Array.isArray(wcProd.images)
+                ? wcProd.images.filter(u => u && !u.includes("/bassfit-catalog/") && !u.includes("logo-bassfit-oficial.jpg"))
+                : [];
+              if (customImgs.length > 0) {
+                local.images = customImgs;
+                changed = true;
+              } else if (wcProd.imageUrl && !wcProd.imageUrl.includes("/bassfit-catalog/") && !wcProd.imageUrl.includes("logo-bassfit-oficial.jpg")) {
                 local.images = [wcProd.imageUrl];
                 changed = true;
               }
               if (wcProd.videoUrl) {
                 local.videoUrl = wcProd.videoUrl;
+                changed = true;
+              }
+              if (typeof wcProd.featured === "boolean" && local.featured !== wcProd.featured) {
+                local.featured = wcProd.featured;
                 changed = true;
               }
               if (wcProd.wcId) {
@@ -3025,10 +3142,10 @@ function App() {
                   "Calidad garantizada por Bassfit Perú",
                   "Disponible con envíos a todo el país"
                 ],
-                images: [
-                  wcProd.imageUrl || "images/brand/logo-bassfit-oficial.jpg"
-                ],
-                featured: true,
+                images: (Array.isArray(wcProd.images) && wcProd.images.length > 0)
+                  ? wcProd.images
+                  : [ wcProd.imageUrl || "images/brand/logo-bassfit-oficial.jpg" ],
+                featured: !!wcProd.featured,
                 relatedArticleSlugs: [],
                 coachTip: "Consulta con nuestro equipo por WhatsApp si deseas recomendaciones de uso para este implemento.",
                 videoUrl: wcProd.videoUrl || ""
@@ -3054,6 +3171,23 @@ function App() {
         }
       })
       .catch(() => {});
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const retOid = sp.get("orderId");
+      const retKey = sp.get("orderKey");
+      const retPid = sp.get("payment_id") || sp.get("collection_id") || "";
+      if (sp.get("bf_pay_return") && retOid && retKey) {
+        fetch(`/api/orders/status?orderId=${encodeURIComponent(retOid)}&orderKey=${encodeURIComponent(retKey)}&payment_id=${encodeURIComponent(retPid)}`)
+          .then(r => (r.ok ? r.json() : null))
+          .then(res => {
+            if (res && res.success && res.summary) {
+              setOrderConfirmationSummary(res.summary);
+              if (res.summary.isPaid) setCart([]);
+            }
+          })
+          .catch(() => {});
+      }
+    } catch (e) {}
   }, []);
 
   useEffect(() => {
@@ -3636,6 +3770,197 @@ function App() {
   };
 
   // WhatsApp cart checkout wrapper with login prompt
+  const handleOnlineCartOrder = () => {
+    if (!selectedPaymentMethod) return;
+    const activeToken = customerToken;
+    const activeUser = currentUser;
+    const payload = {
+      paymentMethod: selectedPaymentMethod,
+      items: cart.map(item => ({
+        wcId: item.product.wcId,
+        sku: item.product.sku,
+        name: item.product.name,
+        quantity: item.quantity
+      })),
+      customer: activeUser ? {
+        fullName: activeUser.fullName,
+        email: activeUser.email,
+        phone: activeUser.phone,
+        address: activeUser.deliveryAddress ? activeUser.deliveryAddress.address : "",
+        city: activeUser.deliveryAddress ? (activeUser.deliveryAddress.district || activeUser.deliveryAddress.city) : "Lima"
+      } : {}
+    };
+    setIsCheckingOut(true);
+    setPaymentOrderResult(null);
+    setPaymentGatewayError("");
+    fetch("/api/checkout", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(activeToken ? { "Authorization": `Bearer ${activeToken}` } : {})
+      },
+      body: JSON.stringify(payload)
+    })
+      .then(res => res.json())
+      .then(data => {
+        setIsCheckingOut(false);
+        if (!data || !data.success) {
+          setPaymentGatewayError((data && data.error) ? data.error : "No se pudo iniciar el pedido. Intenta nuevamente.");
+          return;
+        }
+        const pay = data.payment || {};
+        if (pay.session) {
+          if (pay.session.flow === "izipay_embedded" && pay.session.formToken) {
+            setIzipaySession(pay.session);
+            return;
+          }
+          if (pay.session.flow === "redirect_url" && pay.session.redirectUrl) {
+            window.location.href = pay.session.redirectUrl;
+            return;
+          }
+          if (pay.session.flow === "culqi_checkout" && pay.session.culqiOrderId) {
+            const launchCulqi = () => {
+              if (!window.Culqi) return;
+              window.Culqi.publicKey = pay.session.publicKey;
+              window.Culqi.settings({
+                title: "BASSFIT PERÚ",
+                currency: "PEN",
+                amount: pay.session.amountCents,
+                order: pay.session.culqiOrderId
+              });
+              window.culqi = () => {
+                const tokenId = window.Culqi.token ? window.Culqi.token.id : "";
+                fetch(pay.session.verifyUrl || "/api/payments/verify-culqi", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    orderId: pay.session.orderId,
+                    orderKey: pay.session.orderKey,
+                    tokenId,
+                    culqiOrderId: pay.session.culqiOrderId
+                  })
+                })
+                  .then(r => r.json())
+                  .then(vRes => {
+                    if (window.Culqi && window.Culqi.close) window.Culqi.close();
+                    if (vRes && vRes.approved && vRes.summary) {
+                      setIsCartOpen(false);
+                      setCart([]);
+                      setOrderConfirmationSummary(vRes.summary);
+                      setToastMessage(`✓ Pago confirmado ${vRes.summary.orderNumber}`);
+                    } else if (vRes && vRes.pending && vRes.summary) {
+                      setIsCartOpen(false);
+                      setOrderConfirmationSummary(vRes.summary);
+                    } else {
+                      setPaymentGatewayError((vRes && vRes.error) ? vRes.error : "El pago fue rechazado o cancelado.");
+                    }
+                  })
+                  .catch(() => setPaymentGatewayError("Error verificando el pago con Culqi."));
+              };
+              window.Culqi.open();
+            };
+            if (window.Culqi) {
+              launchCulqi();
+            } else {
+              const cs = document.createElement("script");
+              cs.id = "bf-culqi-js";
+              cs.src = pay.session.culqiJsUrl;
+              cs.onload = launchCulqi;
+              document.body.appendChild(cs);
+            }
+            return;
+          }
+        }
+        setPaymentOrderResult(data);
+        if (pay.summary) {
+          setOrderConfirmationSummary({ ...pay.summary, instructions: pay.instructions || null });
+          setIsCartOpen(false);
+        }
+        setToastMessage(`✓ Pedido #PED-${data.orderId} registrado`);
+        if (activeToken) {
+          setTimeout(fetchCustomerOrders, 1000);
+        }
+      })
+      .catch(() => {
+        setIsCheckingOut(false);
+        setPaymentGatewayError("Error de conexión al procesar el pedido. Intenta nuevamente o usa WhatsApp.");
+      });
+  };
+  useEffect(() => {
+    if (!izipaySession || !izipaySession.formToken || !izipaySession.publicKey) return;
+    const mountKrypton = () => {
+      if (!window.KR) return;
+      window.KR.setFormConfig({
+        formToken: izipaySession.formToken,
+        "kr-language": "es-PE"
+      }).then(({ KR }) => KR.attachForm("#bf-izipay-form"))
+        .then(({ KR, result }) => {
+          if (result && result.formId) {
+            KR.showForm(result.formId);
+          }
+          KR.onSubmit(paymentData => {
+            fetch(izipaySession.verifyUrl || "/api/payments/verify-izipay", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                krAnswer: paymentData.rawClientAnswer,
+                krHash: paymentData.hash
+              })
+            })
+              .then(r => r.json())
+              .then(vRes => {
+                if (vRes && vRes.approved && vRes.summary) {
+                  setIzipaySession(null);
+                  setIsCartOpen(false);
+                  setCart([]);
+                  setOrderConfirmationSummary(vRes.summary);
+                  setToastMessage(`✓ Pago confirmado ${vRes.summary.orderNumber}`);
+                } else if (vRes && vRes.pending && vRes.summary) {
+                  setIzipaySession(null);
+                  setIsCartOpen(false);
+                  setOrderConfirmationSummary(vRes.summary);
+                } else {
+                  setPaymentGatewayError((vRes && vRes.error) ? vRes.error : "El pago fue rechazado o no autorizado por el banco.");
+                }
+              })
+              .catch(() => {
+                setPaymentGatewayError("Error verificando la respuesta del banco. No se confirmó el pago.");
+              });
+            return false;
+          });
+        })
+        .catch(() => {
+          setPaymentGatewayError("No se pudo inicializar el formulario seguro de tarjetas.");
+        });
+    };
+    if (!document.getElementById("bf-kr-css") && izipaySession.krCssUrl) {
+      const link = document.createElement("link");
+      link.id = "bf-kr-css";
+      link.rel = "stylesheet";
+      link.href = izipaySession.krCssUrl;
+      document.head.appendChild(link);
+    }
+    if (window.KR) {
+      mountKrypton();
+      return;
+    }
+    const s = document.createElement("script");
+    s.id = "bf-kr-js";
+    s.src = izipaySession.krJsUrl;
+    s.setAttribute("kr-public-key", izipaySession.publicKey);
+    s.onload = () => {
+      if (izipaySession.krExtJsUrl && !document.getElementById("bf-kr-ext")) {
+        const ext = document.createElement("script");
+        ext.id = "bf-kr-ext";
+        ext.src = izipaySession.krExtJsUrl;
+        ext.onload = mountKrypton;
+        document.body.appendChild(ext);
+      } else {
+        mountKrypton();
+      }
+    };
+    document.body.appendChild(s);
+  }, [izipaySession]);
   const handleWhatsAppCartOrder = () => {
     if (cart.length === 0 || isCheckingOut) return;
     if (!currentUser) {
@@ -3657,19 +3982,28 @@ function App() {
 
   // 3 Featured products matching the client mockup (Barras 8en1, Crema Corporal, Faja Reductora)
   const featuredProducts = useMemo(() => {
+    const dynamicFeatured = BASSFIT_PRODUCTS.filter(p => p.featured);
+    if (dynamicFeatured.length > 0) return dynamicFeatured;
     const ids = [
-      "wa-3421408384612748", // Barras 8en1 Multifuncional para Pared
-      "wa-24872571689085748", // Bancas de Entrenamiento Heavy Duty
-      "wa-3211541572231710",  // Bandas Elásticas Power Loop CrossFit
-      "wa-2973371469377261",  // Set de Mancuernas Cromadas con Maleta
-      "wa-4858382410901998",  // Faja Cinturilla Avispa
-      "wa-2812633812125031",  // Mat de Yoga 6mm, 10mm, 15mm
-      "wa-5403327829758785",  // FascialGun Pistola de Masaje
-      "wa-4946828758741237"   // Accesorios para Máquina de Polea
+      "wa-3421408384612748",
+      "wa-24872571689085748",
+      "wa-3211541572231710",
+      "wa-2973371469377261",
+      "wa-4858382410901998",
+      "wa-2812633812125031",
+      "wa-5403327829758785",
+      "wa-4946828758741237"
     ];
     const list = ids.map(id => BASSFIT_PRODUCTS.find(p => p.id === id)).filter(Boolean);
     return list.length ? list : BASSFIT_PRODUCTS.slice(0, 8);
-  }, []);
+  }, [wcCatalogTick]);
+  useEffect(() => {
+    if (featuredProducts.length <= 4) return;
+    const timer = setInterval(() => {
+      setFeaturedOffset(prev => (prev + 1) % featuredProducts.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [featuredProducts.length]);
 
   // ==========================================
   // CUSTOMER AUTH & PORTAL MODALS RENDERING
@@ -4288,7 +4622,26 @@ function App() {
 
   return /*#__PURE__*/React.createElement("div", {
     className: "min-h-screen bg-white text-[#0F172A] flex flex-col font-sans selection:bg-[#FF5500] selection:text-white"
-  }, toastMessage && /*#__PURE__*/React.createElement("div", {
+  }, introPhase !== "done" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: `fixed inset-0 z-[100] bg-white/95 backdrop-blur-md transition-opacity duration-700 pointer-events-none ${introPhase === "fly" ? "opacity-0" : "opacity-100"}`
+  }), /*#__PURE__*/React.createElement("img", {
+    src: "images/brand/logo_bassfit_peru.png?v=2",
+    alt: "Bassfit Perú",
+    className: "fixed z-[101] object-contain pointer-events-none transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]",
+    style: introPhase === "fly" && logoFlyTarget ? {
+      left: `${logoFlyTarget.left}px`,
+      top: `${logoFlyTarget.top}px`,
+      width: `${logoFlyTarget.width}px`,
+      height: `${logoFlyTarget.height}px`,
+      transform: "translate(0, 0)"
+    } : {
+      left: "50%",
+      top: "50%",
+      width: "min(360px, 72vw)",
+      height: "auto",
+      transform: "translate(-50%, -50%)"
+    }
+  })), toastMessage && /*#__PURE__*/React.createElement("div", {
     className: "fixed bottom-24 sm:bottom-6 left-4 sm:left-6 z-50 bg-[#0F172A] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-2 border border-slate-700 animate-bounce"
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-[#FF5500] font-black"
@@ -4307,9 +4660,10 @@ function App() {
     className: "flex items-center space-x-2 cursor-pointer select-none group shrink-0",
     title: "Bassfit Perú - Inicio"
   }, /*#__PURE__*/React.createElement("img", {
-    src: "images/brand/logo_bassfit_peru.png",
+    ref: headerLogoRef,
+    src: "images/brand/logo_bassfit_peru.png?v=2",
     alt: "Bassfit Perú",
-    className: "h-10 sm:h-12 md:h-14 w-auto object-contain transition group-hover:scale-105",
+    className: `h-10 sm:h-12 md:h-14 w-auto object-contain transition-all duration-300 group-hover:scale-105 ${introPhase !== "done" ? "opacity-0" : "opacity-100"}`,
     style: {
       maxHeight: "56px"
     },
@@ -4496,12 +4850,7 @@ function App() {
 }, /*#__PURE__*/React.createElement("div", {
   className: "w-full flex-shrink-0 relative overflow-hidden bg-[#0F172A]"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "hidden sm:block relative w-full overflow-hidden",
-  style: {
-    aspectRatio: "1024 / 341",
-    minHeight: "280px",
-    maxHeight: "560px"
-  }
+  className: "hidden sm:flex relative w-full overflow-hidden min-h-[460px] md:min-h-[500px] lg:min-h-[540px] items-center"
 }, /*#__PURE__*/React.createElement("img", {
   src: "images/hero_banner_bf_2x.png",
   fetchPriority: "high",
@@ -4514,9 +4863,9 @@ function App() {
     target.src = "images/hero_banner_bf.png";
   }
 }), /*#__PURE__*/React.createElement("div", {
-  className: "relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-12 h-full flex items-center"
+  className: "relative z-10 w-full max-w-7xl mx-auto pl-16 pr-16 sm:pl-20 sm:pr-20 lg:pl-24 lg:pr-20 py-12 pb-16 h-full flex items-center"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "w-[56%] md:w-[50%] lg:w-[46%] space-y-2 md:space-y-3 lg:space-y-4"
+  className: "w-[64%] md:w-[56%] lg:w-[52%] space-y-3 md:space-y-4"
 }, /*#__PURE__*/React.createElement("div", {
   className: "inline-flex items-center space-x-2 bg-white/95 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-orange-200 shadow-2xs"
 }, /*#__PURE__*/React.createElement("span", {
@@ -4524,7 +4873,7 @@ function App() {
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-slate-800"
 }, "★ Programas de Entrenamiento & Coaching 1 a 1")), /*#__PURE__*/React.createElement("h1", {
-  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-[#0F172A] uppercase leading-[0.92] tracking-tight"
+  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-[#0F172A] uppercase leading-[0.98] tracking-tight"
 }, "TRANSFORMA TU VIDA", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#FF5500]"
 }, "CON ENTRENAMIENTO REAL")), /*#__PURE__*/React.createElement("p", {
@@ -4587,12 +4936,7 @@ function App() {
 }, /*#__PURE__*/React.createElement("span", null, "Ver Clases")))))), /*#__PURE__*/React.createElement("div", {
   className: "w-full flex-shrink-0 relative overflow-hidden bg-[#0F172A]"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "hidden sm:block relative w-full overflow-hidden",
-  style: {
-    aspectRatio: "1024 / 341",
-    minHeight: "280px",
-    maxHeight: "560px"
-  }
+  className: "hidden sm:flex relative w-full overflow-hidden min-h-[460px] md:min-h-[500px] lg:min-h-[540px] items-center"
 }, /*#__PURE__*/React.createElement("img", {
   src: "images/hero_banner_pesas.jpg?v=3",
   loading: "eager",
@@ -4606,9 +4950,9 @@ function App() {
 }), /*#__PURE__*/React.createElement("div", {
   className: "absolute inset-0 bg-gradient-to-r from-slate-950/75 via-slate-950/25 to-transparent pointer-events-none"
 }), /*#__PURE__*/React.createElement("div", {
-  className: "relative z-10 w-full max-w-7xl mx-auto pl-14 pr-6 sm:pl-16 lg:pl-20 lg:pr-12 h-full flex items-center"
+  className: "relative z-10 w-full max-w-7xl mx-auto pl-16 pr-16 sm:pl-20 sm:pr-20 lg:pl-24 lg:pr-20 py-12 pb-16 h-full flex items-center"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "w-[56%] md:w-[50%] lg:w-[46%] space-y-2 md:space-y-3 lg:space-y-4"
+  className: "w-[64%] md:w-[56%] lg:w-[52%] space-y-3 md:space-y-4"
 }, /*#__PURE__*/React.createElement("div", {
   className: "inline-flex items-center space-x-2 bg-orange-500/20 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-orange-500/40 shadow-2xs"
 }, /*#__PURE__*/React.createElement("span", {
@@ -4616,7 +4960,7 @@ function App() {
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-orange-400"
 }, "⚡ TIENDA OFICIAL BASSFIT PERÚ · ENVÍOS A TODO EL PAÍS")), /*#__PURE__*/React.createElement("h2", {
-  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-white uppercase leading-[0.92] tracking-tight"
+  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-white uppercase leading-[0.98] tracking-tight"
 }, "BARRAS 8 EN 1 & PESAS", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#FF5500]"
 }, "EQUIPAMIENTO DE ÉLITE")), /*#__PURE__*/React.createElement("p", {
@@ -4684,12 +5028,7 @@ function App() {
 }, "WhatsApp"))))), /*#__PURE__*/React.createElement("div", {
   className: "w-full flex-shrink-0 relative overflow-hidden bg-[#EAEDF1]"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "hidden sm:block relative w-full overflow-hidden",
-  style: {
-    aspectRatio: "1024 / 341",
-    minHeight: "280px",
-    maxHeight: "560px"
-  }
+  className: "hidden sm:flex relative w-full overflow-hidden min-h-[460px] md:min-h-[500px] lg:min-h-[540px] items-center"
 }, /*#__PURE__*/React.createElement("img", {
   src: "images/hero_banner_tecnica.jpg?v=3",
   loading: "eager",
@@ -4699,9 +5038,9 @@ function App() {
 }), /*#__PURE__*/React.createElement("div", {
   className: "absolute inset-0 bg-gradient-to-r from-[#EAEDF1]/70 via-[#EAEDF1]/25 to-transparent pointer-events-none"
 }), /*#__PURE__*/React.createElement("div", {
-  className: "relative z-10 w-full max-w-7xl mx-auto pl-14 pr-6 sm:pl-16 lg:pl-20 lg:pr-12 h-full flex items-center"
+  className: "relative z-10 w-full max-w-7xl mx-auto pl-16 pr-16 sm:pl-20 sm:pr-20 lg:pl-24 lg:pr-20 py-12 pb-16 h-full flex items-center"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "w-[56%] md:w-[50%] lg:w-[46%] space-y-2 md:space-y-3 lg:space-y-4"
+  className: "w-[64%] md:w-[56%] lg:w-[52%] space-y-3 md:space-y-4"
 }, /*#__PURE__*/React.createElement("div", {
   className: "inline-flex items-center space-x-2 bg-white/95 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-cyan-300 shadow-2xs"
 }, /*#__PURE__*/React.createElement("span", {
@@ -4709,7 +5048,7 @@ function App() {
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-slate-800"
 }, "★ Comunidad Deportiva & Clases en Vivo")), /*#__PURE__*/React.createElement("h2", {
-  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-[#0F172A] uppercase leading-[0.92] tracking-tight"
+  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-[#0F172A] uppercase leading-[0.98] tracking-tight"
 }, "APRENDE LA TÉCNICA", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#00C4D4]"
 }, "SUPERA TUS METAS")), /*#__PURE__*/React.createElement("p", {
@@ -4774,12 +5113,7 @@ function App() {
 }, "▶"), /*#__PURE__*/React.createElement("span", null, "Ver Video")))))), /*#__PURE__*/React.createElement("div", {
   className: "w-full flex-shrink-0 relative overflow-hidden bg-[#0F172A]"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "hidden sm:block relative w-full overflow-hidden",
-  style: {
-    aspectRatio: "1024 / 341",
-    minHeight: "280px",
-    maxHeight: "560px"
-  }
+  className: "hidden sm:flex relative w-full overflow-hidden min-h-[460px] md:min-h-[500px] lg:min-h-[540px] items-center"
 }, /*#__PURE__*/React.createElement("img", {
   src: "images/hero_banner_bf.png",
   loading: "eager",
@@ -4793,9 +5127,9 @@ function App() {
 }), /*#__PURE__*/React.createElement("div", {
   className: "absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-900/80 to-transparent pointer-events-none"
 }), /*#__PURE__*/React.createElement("div", {
-  className: "relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-12 h-full flex items-center"
+  className: "relative z-10 w-full max-w-7xl mx-auto pl-16 pr-16 sm:pl-20 sm:pr-20 lg:pl-24 lg:pr-20 py-12 pb-16 h-full flex items-center"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "w-[56%] md:w-[50%] lg:w-[46%] space-y-2 md:space-y-3 lg:space-y-4"
+  className: "w-[64%] md:w-[56%] lg:w-[52%] space-y-3 md:space-y-4"
 }, /*#__PURE__*/React.createElement("div", {
   className: "inline-flex items-center space-x-2 bg-orange-500/20 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-orange-500/40 shadow-2xs"
 }, /*#__PURE__*/React.createElement("span", {
@@ -4803,7 +5137,7 @@ function App() {
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-orange-400"
 }, "🔥 LÍNEA EXCLUSIVA DE FAJAS & RECUPERACIÓN")), /*#__PURE__*/React.createElement("h2", {
-  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-white uppercase leading-[0.92] tracking-tight"
+  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-white uppercase leading-[0.98] tracking-tight"
 }, "MOLDEA TU FIGURA", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#FF5500]"
 }, "MÁXIMO RENDIMIENTO")), /*#__PURE__*/React.createElement("p", {
@@ -4880,7 +5214,7 @@ function App() {
 })))), /*#__PURE__*/React.createElement("section", {
   className: "bg-slate-900 border-b border-slate-800 text-white py-5 px-4 sm:px-6"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "max-w-7xl mx-auto grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
+  className: "max-w-7xl mx-auto pr-14 sm:pr-20 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
 }, /*#__PURE__*/React.createElement("div", {
   className: "flex items-start space-x-3 p-2"
 }, /*#__PURE__*/React.createElement("div", {
@@ -5098,7 +5432,7 @@ function App() {
   className: "text-xs sm:text-sm text-slate-500 leading-relaxed"
 }, "El entrenamiento y la constancia son el motor de tu salud. Estos son los implementos oficiales más recomendados por nuestros coaches para complementar tus sesiones.")), /*#__PURE__*/React.createElement("div", {
   className: "grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6"
-}, featuredProducts.slice(0, 4).map(product => /*#__PURE__*/React.createElement("div", {
+}, (featuredProducts.length <= 4 ? featuredProducts : Array.from({ length: 4 }, (_, i) => featuredProducts[(featuredOffset + i) % featuredProducts.length])).map(product => /*#__PURE__*/React.createElement("div", {
   key: product.id,
   onClick: () => openProductModal(product),
   className: "bg-white rounded-2xl border border-slate-200/90 hover:border-orange-400 hover:shadow-xl transition-all duration-300 p-3.5 sm:p-4 flex flex-col justify-between group cursor-pointer"
@@ -5873,9 +6207,27 @@ function App() {
     src: resolveImg(imgSrc),
     alt: `Miniatura ${idx + 1}`,
     className: "w-full h-full object-contain"
-  })))), selectedProduct.videoUrl && /*#__PURE__*/React.createElement("div", {
-    className: "rounded-2xl overflow-hidden bg-black shadow-md mt-2"
-  }, renderVideoBox(selectedProduct.videoUrl, null))), /*#__PURE__*/React.createElement("div", {
+  })))), selectedProduct.videoUrl && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setMobileProductVideoUrl(selectedProduct.videoUrl),
+    className: "w-full mt-2.5 rounded-2xl border border-slate-200 bg-[#0F172A] hover:bg-slate-900 p-2.5 sm:p-3 flex items-center gap-3 shadow-sm active:scale-[0.99] transition cursor-pointer text-left"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "w-20 h-14 rounded-xl bg-white overflow-hidden relative shrink-0 flex items-center justify-center p-1"
+  }, /*#__PURE__*/React.createElement("img", {
+    src: resolveImg(selectedProduct.images[0]),
+    alt: selectedProduct.name,
+    className: "w-full h-full object-contain"
+  }), /*#__PURE__*/React.createElement("div", {
+    className: "absolute inset-0 bg-slate-900/35 flex items-center justify-center"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "w-7 h-7 rounded-full bg-[#FF5500] text-white flex items-center justify-center shadow-md text-[10px] font-black pl-0.5"
+  }, "▶"))), /*#__PURE__*/React.createElement("div", {
+    className: "flex-1 min-w-0"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-xs sm:text-sm font-black text-white leading-tight"
+  }, "Ver video del producto"), /*#__PURE__*/React.createElement("div", {
+    className: "text-[10px] sm:text-xs font-medium text-slate-300 mt-0.5 truncate"
+  }, "Toca para reproducir demostración →")))), /*#__PURE__*/React.createElement("div", {
     className: "space-y-4"
   }, /*#__PURE__*/React.createElement("h2", {
     className: "text-2xl font-black text-slate-900 leading-tight"
@@ -5893,7 +6245,7 @@ function App() {
     className: "text-3xl font-black text-[#FF5500]"
   }, "S/ ", selectedProduct.price.toFixed(2)), /*#__PURE__*/React.createElement("span", {
     className: "text-xs font-semibold text-slate-500"
-  }, "+ IGV (18% Perú) al finalizar"), selectedProduct.compareAtPrice && /*#__PURE__*/React.createElement("span", {
+  }, "+ IGV"), selectedProduct.compareAtPrice && /*#__PURE__*/React.createElement("span", {
     className: "text-base text-slate-400 line-through"
   }, "S/ ", selectedProduct.compareAtPrice.toFixed(2))), selectedProduct.variants && selectedProduct.variants.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "bg-slate-50 border border-slate-200/90 rounded-2xl p-4 space-y-3"
@@ -6227,7 +6579,7 @@ function App() {
     className: "flex justify-between items-center text-slate-600"
   }, /*#__PURE__*/React.createElement("span", {
     className: "flex items-center space-x-1"
-  }, /*#__PURE__*/React.createElement("span", null, "+ IGV / IVA (18% Perú):")), /*#__PURE__*/React.createElement("span", {
+  }, /*#__PURE__*/React.createElement("span", null, "+ IGV:")), /*#__PURE__*/React.createElement("span", {
     className: "font-bold text-slate-800"
   }, "+ S/ ", cartTax.toFixed(2))), /*#__PURE__*/React.createElement("div", {
     className: "pt-2 border-t border-slate-200 flex justify-between items-baseline"
@@ -6235,9 +6587,45 @@ function App() {
     className: "text-xs font-black uppercase tracking-wider text-slate-900 block"
   }, "Total a pagar:"), /*#__PURE__*/React.createElement("span", {
     className: "text-[10px] text-slate-500 font-medium"
-  }, "Incluye IGV (18% Perú)")), /*#__PURE__*/React.createElement("span", {
+  }, "Incluye IGV")), /*#__PURE__*/React.createElement("span", {
     className: "text-2xl font-black text-[#FF5500]"
-  }, "S/ ", cartTotal.toFixed(2)))), /*#__PURE__*/React.createElement("button", {
+  }, "S/ ", cartTotal.toFixed(2)))), onlinePaymentConfig.enabled && Array.isArray(onlinePaymentConfig.methods) && onlinePaymentConfig.methods.length > 0 && /*#__PURE__*/React.createElement("div", {
+    className: "bg-white p-3 rounded-xl border border-slate-200 space-y-2.5"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] font-black uppercase tracking-wider text-slate-800"
+  }, "Pagar directamente en la web:"), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-2 gap-1.5"
+  }, onlinePaymentConfig.methods.map(m => /*#__PURE__*/React.createElement("button", {
+    key: m.id,
+    type: "button",
+    onClick: () => {
+      setSelectedPaymentMethod(m.id);
+      setPaymentOrderResult(null);
+    },
+    className: `px-2.5 py-2 rounded-lg text-[11px] font-bold border text-left transition cursor-pointer ${selectedPaymentMethod === m.id ? "border-[#FF5500] bg-orange-50 text-[#0F172A]" : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"}`
+  }, m.label))), (() => {
+    const activeM = onlinePaymentConfig.methods.find(m => m.id === selectedPaymentMethod);
+    if (!activeM || !activeM.details) return null;
+    const d = activeM.details;
+    return /*#__PURE__*/React.createElement("div", {
+      className: "p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-1"
+    }, (activeM.id === "yape" || activeM.id === "plin") && /*#__PURE__*/React.createElement(React.Fragment, null, d.qrUrl && /*#__PURE__*/React.createElement("img", {
+      src: d.qrUrl,
+      alt: `QR ${activeM.label}`,
+      className: "w-28 h-28 object-contain mx-auto rounded-lg border border-slate-200 bg-white p-1"
+    }), d.number && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Número ", activeM.label, ": "), d.number), d.holder && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Titular: "), d.holder)), activeM.id === "bank_transfer" && /*#__PURE__*/React.createElement(React.Fragment, null, d.bankName && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Banco: "), d.bankName), d.accountHolder && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Titular: "), d.accountHolder), d.accountNumber && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Cuenta: "), d.accountNumber), d.cci && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "CCI: "), d.cci), d.ruc && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "RUC: "), d.ruc)), activeM.id === "cards" && /*#__PURE__*/React.createElement("div", null, "Pago seguro con tarjeta (", d.provider ? d.provider.toUpperCase() : "ONLINE", ")."));
+  })(), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    disabled: isCheckingOut,
+    onClick: handleOnlineCartOrder,
+    className: "w-full bg-[#FF5500] hover:bg-[#e04a00] text-white font-extrabold py-2.5 rounded-xl text-xs transition shadow-sm cursor-pointer disabled:opacity-60"
+  }, isCheckingOut ? "Procesando..." : (selectedPaymentMethod === "cards" ? `Pagar con Tarjeta (S/ ${cartTotal.toFixed(2)})` : `Confirmar Pedido (S/ ${cartTotal.toFixed(2)})`)), paymentGatewayError && /*#__PURE__*/React.createElement("div", {
+    className: "p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold"
+  }, "⚠️ ", paymentGatewayError), paymentOrderResult && /*#__PURE__*/React.createElement("div", {
+    className: "p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] space-y-1"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "font-black"
+  }, "✓ Pedido #PED-", paymentOrderResult.orderId, " registrado"), /*#__PURE__*/React.createElement("div", null, "Stock reservado. Tu pedido quedó registrado en nuestro sistema para verificación."))), /*#__PURE__*/React.createElement("button", {
     onClick: handleWhatsAppCartOrder,
     className: "w-full bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold py-3.5 rounded-xl text-xs transition flex items-center justify-center space-x-2 text-center shadow-md cursor-pointer"
   }, /*#__PURE__*/React.createElement("svg", {
@@ -6248,7 +6636,108 @@ function App() {
     d: "M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.312.045-.634.08-1.785-.399-1.234-.515-2.025-1.776-2.086-1.857-.061-.081-.5-.666-.5-1.272 0-.606.315-.904.428-1.026.113-.122.247-.153.33-.153.082 0 .165.002.237.006.076.004.179-.029.28.214.103.249.351.856.382.918.031.062.052.134.01.216-.041.082-.062.133-.124.205-.062.072-.131.16-.187.215-.062.062-.127.129-.055.253.072.124.322.531.691.859.475.423.875.555.998.616.124.062.196.052.268-.031.072-.082.309-.36.392-.484.082-.124.165-.103.278-.062.113.041.721.34.845.402.124.062.206.093.237.144.031.052.031.3-.113.705z"
   })), /*#__PURE__*/React.createElement("span", null, "Pedir por WhatsApp (S/ ", cartTotal.toFixed(2), ")")), /*#__PURE__*/React.createElement("div", {
     className: "text-center text-[10px] text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200"
-  }, "⏱️ Las unidades quedan reservadas en el sistema por 20 minutos mientras se verifica y realiza el pago. Si no se concreta en ese lapso, se liberan automáticamente para otros clientes.")))), selectedEvent && /*#__PURE__*/React.createElement("div", {
+  }, "⏱️ Las unidades quedan reservadas en el sistema por 20 minutos mientras se verifica y realiza el pago. Si no se concreta en ese lapso, se liberan automáticamente para otros clientes.")))), izipaySession && /*#__PURE__*/React.createElement("div", {
+    className: "fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center p-4",
+    onClick: () => setIzipaySession(null)
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4",
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex justify-between items-center border-b border-slate-100 pb-3"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h3", {
+    className: "text-base font-black text-slate-900"
+  }, "Pago Seguro con Tarjeta"), /*#__PURE__*/React.createElement("p", {
+    className: "text-[11px] text-slate-500"
+  }, "Pedido #PED-", izipaySession.orderId, " · Total: S/ ", Number(izipaySession.total || 0).toFixed(2), " (", izipaySession.mode === "production" ? "Producción" : "Sandbox", ")")), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setIzipaySession(null),
+    className: "text-xs font-bold text-slate-500 hover:text-red-600 px-2 py-1 rounded-lg bg-slate-100 cursor-pointer"
+  }, "✕ Cerrar")), paymentGatewayError && /*#__PURE__*/React.createElement("div", {
+    className: "p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold"
+  }, "⚠️ ", paymentGatewayError), /*#__PURE__*/React.createElement("div", {
+    id: "bf-izipay-form",
+    className: "min-h-[180px] flex items-center justify-center"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "text-xs text-slate-400"
+  }, "Cargando formulario seguro de Izipay...")))), orderConfirmationSummary && /*#__PURE__*/React.createElement("div", {
+    className: "fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex justify-center items-center p-4",
+    onClick: () => setOrderConfirmationSummary(null)
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto",
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex justify-between items-start border-b border-slate-100 pb-3"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: `inline-block text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full mb-1 ${orderConfirmationSummary.isPaid ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`
+  }, orderConfirmationSummary.paymentStatusLabel), /*#__PURE__*/React.createElement("h3", {
+    className: "text-lg font-black text-slate-900"
+  }, "Confirmación de Pedido ", orderConfirmationSummary.orderNumber)), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setOrderConfirmationSummary(null),
+    className: "text-xs font-bold text-slate-500 hover:text-slate-900 px-2.5 py-1 rounded-lg bg-slate-100 cursor-pointer"
+  }, "✕")), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-500 block text-[10px] uppercase font-bold"
+  }, "Método de pago"), /*#__PURE__*/React.createElement("strong", {
+    className: "text-slate-900"
+  }, orderConfirmationSummary.paymentMethod)), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-500 block text-[10px] uppercase font-bold"
+  }, "Importe total"), /*#__PURE__*/React.createElement("strong", {
+    className: "text-[#FF5500] text-sm"
+  }, "S/ ", Number(orderConfirmationSummary.total || 0).toFixed(2))), orderConfirmationSummary.transactionId && /*#__PURE__*/React.createElement("div", {
+    className: "col-span-2"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "text-slate-500 block text-[10px] uppercase font-bold"
+  }, "ID Transacción"), /*#__PURE__*/React.createElement("code", {
+    className: "text-[11px] text-slate-800"
+  }, orderConfirmationSummary.transactionId))), /*#__PURE__*/React.createElement("div", {
+    className: "space-y-1.5"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] font-black uppercase tracking-wider text-slate-700"
+  }, "Resumen de productos"), /*#__PURE__*/React.createElement("div", {
+    className: "divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden"
+  }, (orderConfirmationSummary.items || []).map((it, idx) => /*#__PURE__*/React.createElement("div", {
+    key: idx,
+    className: "flex justify-between items-center px-3 py-2 text-xs bg-white"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "pr-2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "font-bold text-slate-900"
+  }, it.name), /*#__PURE__*/React.createElement("div", {
+    className: "text-[10px] text-slate-500"
+  }, "Cant: ", it.quantity, " × S/ ", Number(it.unitPrice || 0).toFixed(2))), /*#__PURE__*/React.createElement("div", {
+    className: "font-black text-slate-900 shrink-0"
+  }, "S/ ", Number(it.lineTotal || 0).toFixed(2)))))), /*#__PURE__*/React.createElement("div", {
+    className: "space-y-2"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "text-[11px] font-black uppercase tracking-wider text-slate-700"
+  }, "Seguimiento del pedido"), /*#__PURE__*/React.createElement("div", {
+    className: "grid grid-cols-4 gap-1.5"
+  }, (orderConfirmationSummary.trackingSteps || []).map(st => /*#__PURE__*/React.createElement("div", {
+    key: st.key,
+    className: `p-2 rounded-lg border text-center text-[10px] font-bold ${st.done ? "bg-emerald-50 border-emerald-300 text-emerald-800" : "bg-slate-50 border-slate-200 text-slate-400"}`
+  }, st.done ? "✓ " : "• ", st.label)))), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setOrderConfirmationSummary(null),
+    className: "w-full bg-[#0F172A] hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-xs cursor-pointer"
+  }, "Entendido"))), mobileProductVideoUrl && /*#__PURE__*/React.createElement("div", {
+    className: "fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex justify-center items-center p-4",
+    onClick: () => setMobileProductVideoUrl(null)
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-slate-900 rounded-2xl max-w-md sm:max-w-2xl w-full p-3 sm:p-4 shadow-2xl border border-slate-700 space-y-3",
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "flex justify-between items-center px-1"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "text-xs font-black text-white uppercase tracking-wider"
+  }, "▶ Video del producto"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: () => setMobileProductVideoUrl(null),
+    className: "bg-white/10 hover:bg-red-500/80 text-white px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer"
+  }, "✕ Cerrar")), /*#__PURE__*/React.createElement("div", {
+    className: "rounded-xl overflow-hidden bg-black"
+  }, renderVideoBox(mobileProductVideoUrl, null)))), selectedEvent && /*#__PURE__*/React.createElement("div", {
     className: "fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex justify-center items-end sm:items-center p-0 sm:p-6 overflow-hidden",
     onClick: () => setSelectedEvent(null)
   }, /*#__PURE__*/React.createElement("div", {

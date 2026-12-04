@@ -2532,6 +2532,28 @@ function App() {
     return 0;
   });
   const [touchStartX, setTouchStartX] = useState(null);
+  const headerLogoRef = React.useRef(null);
+  const [introPhase, setIntroPhase] = useState(() => activeTab === "home" ? "show" : "done");
+  const [logoFlyTarget, setLogoFlyTarget] = useState(null);
+  useEffect(() => {
+    if (introPhase !== "show") return;
+    const t1 = setTimeout(() => {
+      let rect = headerLogoRef.current ? headerLogoRef.current.getBoundingClientRect() : null;
+      if (!rect || rect.width === 0) {
+        rect = { left: 24, top: 12, width: 79, height: 56 };
+      }
+      setLogoFlyTarget({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+      setIntroPhase("fly");
+    }, 850);
+    return () => clearTimeout(t1);
+  }, [introPhase]);
+  useEffect(() => {
+    if (introPhase !== "fly") return;
+    const t2 = setTimeout(() => {
+      setIntroPhase("done");
+    }, 1000);
+    return () => clearTimeout(t2);
+  }, [introPhase]);
 
   // ==========================================
   // CUSTOMER AUTH & PORTAL STATES (Ley 29733)
@@ -4288,7 +4310,26 @@ function App() {
 
   return /*#__PURE__*/React.createElement("div", {
     className: "min-h-screen bg-white text-[#0F172A] flex flex-col font-sans selection:bg-[#FF5500] selection:text-white"
-  }, toastMessage && /*#__PURE__*/React.createElement("div", {
+  }, introPhase !== "done" && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
+    className: `fixed inset-0 z-[100] bg-white/95 backdrop-blur-md transition-opacity duration-700 pointer-events-none ${introPhase === "fly" ? "opacity-0" : "opacity-100"}`
+  }), /*#__PURE__*/React.createElement("img", {
+    src: "images/brand/logo_bassfit_peru.png?v=2",
+    alt: "Bassfit Perú",
+    className: "fixed z-[101] object-contain pointer-events-none transition-all duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)]",
+    style: introPhase === "fly" && logoFlyTarget ? {
+      left: `${logoFlyTarget.left}px`,
+      top: `${logoFlyTarget.top}px`,
+      width: `${logoFlyTarget.width}px`,
+      height: `${logoFlyTarget.height}px`,
+      transform: "translate(0, 0)"
+    } : {
+      left: "50%",
+      top: "50%",
+      width: "min(360px, 72vw)",
+      height: "auto",
+      transform: "translate(-50%, -50%)"
+    }
+  })), toastMessage && /*#__PURE__*/React.createElement("div", {
     className: "fixed bottom-24 sm:bottom-6 left-4 sm:left-6 z-50 bg-[#0F172A] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-2 border border-slate-700 animate-bounce"
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-[#FF5500] font-black"
@@ -4307,9 +4348,10 @@ function App() {
     className: "flex items-center space-x-2 cursor-pointer select-none group shrink-0",
     title: "Bassfit Perú - Inicio"
   }, /*#__PURE__*/React.createElement("img", {
-    src: "images/brand/logo_bassfit_peru.png",
+    ref: headerLogoRef,
+    src: "images/brand/logo_bassfit_peru.png?v=2",
     alt: "Bassfit Perú",
-    className: "h-10 sm:h-12 md:h-14 w-auto object-contain transition group-hover:scale-105",
+    className: `h-10 sm:h-12 md:h-14 w-auto object-contain transition-all duration-300 group-hover:scale-105 ${introPhase !== "done" ? "opacity-0" : "opacity-100"}`,
     style: {
       maxHeight: "56px"
     },
@@ -4496,12 +4538,7 @@ function App() {
 }, /*#__PURE__*/React.createElement("div", {
   className: "w-full flex-shrink-0 relative overflow-hidden bg-[#0F172A]"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "hidden sm:block relative w-full overflow-hidden",
-  style: {
-    aspectRatio: "1024 / 341",
-    minHeight: "280px",
-    maxHeight: "560px"
-  }
+  className: "hidden sm:flex relative w-full overflow-hidden min-h-[460px] md:min-h-[500px] lg:min-h-[540px] items-center"
 }, /*#__PURE__*/React.createElement("img", {
   src: "images/hero_banner_bf_2x.png",
   fetchPriority: "high",
@@ -4514,9 +4551,9 @@ function App() {
     target.src = "images/hero_banner_bf.png";
   }
 }), /*#__PURE__*/React.createElement("div", {
-  className: "relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-12 h-full flex items-center"
+  className: "relative z-10 w-full max-w-7xl mx-auto pl-16 pr-16 sm:pl-20 sm:pr-20 lg:pl-24 lg:pr-20 py-12 pb-16 h-full flex items-center"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "w-[56%] md:w-[50%] lg:w-[46%] space-y-2 md:space-y-3 lg:space-y-4"
+  className: "w-[64%] md:w-[56%] lg:w-[52%] space-y-3 md:space-y-4"
 }, /*#__PURE__*/React.createElement("div", {
   className: "inline-flex items-center space-x-2 bg-white/95 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-orange-200 shadow-2xs"
 }, /*#__PURE__*/React.createElement("span", {
@@ -4524,7 +4561,7 @@ function App() {
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-slate-800"
 }, "★ Programas de Entrenamiento & Coaching 1 a 1")), /*#__PURE__*/React.createElement("h1", {
-  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-[#0F172A] uppercase leading-[0.92] tracking-tight"
+  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-[#0F172A] uppercase leading-[0.98] tracking-tight"
 }, "TRANSFORMA TU VIDA", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#FF5500]"
 }, "CON ENTRENAMIENTO REAL")), /*#__PURE__*/React.createElement("p", {
@@ -4587,12 +4624,7 @@ function App() {
 }, /*#__PURE__*/React.createElement("span", null, "Ver Clases")))))), /*#__PURE__*/React.createElement("div", {
   className: "w-full flex-shrink-0 relative overflow-hidden bg-[#0F172A]"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "hidden sm:block relative w-full overflow-hidden",
-  style: {
-    aspectRatio: "1024 / 341",
-    minHeight: "280px",
-    maxHeight: "560px"
-  }
+  className: "hidden sm:flex relative w-full overflow-hidden min-h-[460px] md:min-h-[500px] lg:min-h-[540px] items-center"
 }, /*#__PURE__*/React.createElement("img", {
   src: "images/hero_banner_pesas.jpg?v=3",
   loading: "eager",
@@ -4606,9 +4638,9 @@ function App() {
 }), /*#__PURE__*/React.createElement("div", {
   className: "absolute inset-0 bg-gradient-to-r from-slate-950/75 via-slate-950/25 to-transparent pointer-events-none"
 }), /*#__PURE__*/React.createElement("div", {
-  className: "relative z-10 w-full max-w-7xl mx-auto pl-14 pr-6 sm:pl-16 lg:pl-20 lg:pr-12 h-full flex items-center"
+  className: "relative z-10 w-full max-w-7xl mx-auto pl-16 pr-16 sm:pl-20 sm:pr-20 lg:pl-24 lg:pr-20 py-12 pb-16 h-full flex items-center"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "w-[56%] md:w-[50%] lg:w-[46%] space-y-2 md:space-y-3 lg:space-y-4"
+  className: "w-[64%] md:w-[56%] lg:w-[52%] space-y-3 md:space-y-4"
 }, /*#__PURE__*/React.createElement("div", {
   className: "inline-flex items-center space-x-2 bg-orange-500/20 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-orange-500/40 shadow-2xs"
 }, /*#__PURE__*/React.createElement("span", {
@@ -4616,7 +4648,7 @@ function App() {
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-orange-400"
 }, "⚡ TIENDA OFICIAL BASSFIT PERÚ · ENVÍOS A TODO EL PAÍS")), /*#__PURE__*/React.createElement("h2", {
-  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-white uppercase leading-[0.92] tracking-tight"
+  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-white uppercase leading-[0.98] tracking-tight"
 }, "BARRAS 8 EN 1 & PESAS", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#FF5500]"
 }, "EQUIPAMIENTO DE ÉLITE")), /*#__PURE__*/React.createElement("p", {
@@ -4684,12 +4716,7 @@ function App() {
 }, "WhatsApp"))))), /*#__PURE__*/React.createElement("div", {
   className: "w-full flex-shrink-0 relative overflow-hidden bg-[#EAEDF1]"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "hidden sm:block relative w-full overflow-hidden",
-  style: {
-    aspectRatio: "1024 / 341",
-    minHeight: "280px",
-    maxHeight: "560px"
-  }
+  className: "hidden sm:flex relative w-full overflow-hidden min-h-[460px] md:min-h-[500px] lg:min-h-[540px] items-center"
 }, /*#__PURE__*/React.createElement("img", {
   src: "images/hero_banner_tecnica.jpg?v=3",
   loading: "eager",
@@ -4699,9 +4726,9 @@ function App() {
 }), /*#__PURE__*/React.createElement("div", {
   className: "absolute inset-0 bg-gradient-to-r from-[#EAEDF1]/70 via-[#EAEDF1]/25 to-transparent pointer-events-none"
 }), /*#__PURE__*/React.createElement("div", {
-  className: "relative z-10 w-full max-w-7xl mx-auto pl-14 pr-6 sm:pl-16 lg:pl-20 lg:pr-12 h-full flex items-center"
+  className: "relative z-10 w-full max-w-7xl mx-auto pl-16 pr-16 sm:pl-20 sm:pr-20 lg:pl-24 lg:pr-20 py-12 pb-16 h-full flex items-center"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "w-[56%] md:w-[50%] lg:w-[46%] space-y-2 md:space-y-3 lg:space-y-4"
+  className: "w-[64%] md:w-[56%] lg:w-[52%] space-y-3 md:space-y-4"
 }, /*#__PURE__*/React.createElement("div", {
   className: "inline-flex items-center space-x-2 bg-white/95 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-cyan-300 shadow-2xs"
 }, /*#__PURE__*/React.createElement("span", {
@@ -4709,7 +4736,7 @@ function App() {
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-slate-800"
 }, "★ Comunidad Deportiva & Clases en Vivo")), /*#__PURE__*/React.createElement("h2", {
-  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-[#0F172A] uppercase leading-[0.92] tracking-tight"
+  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-[#0F172A] uppercase leading-[0.98] tracking-tight"
 }, "APRENDE LA TÉCNICA", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#00C4D4]"
 }, "SUPERA TUS METAS")), /*#__PURE__*/React.createElement("p", {
@@ -4774,12 +4801,7 @@ function App() {
 }, "▶"), /*#__PURE__*/React.createElement("span", null, "Ver Video")))))), /*#__PURE__*/React.createElement("div", {
   className: "w-full flex-shrink-0 relative overflow-hidden bg-[#0F172A]"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "hidden sm:block relative w-full overflow-hidden",
-  style: {
-    aspectRatio: "1024 / 341",
-    minHeight: "280px",
-    maxHeight: "560px"
-  }
+  className: "hidden sm:flex relative w-full overflow-hidden min-h-[460px] md:min-h-[500px] lg:min-h-[540px] items-center"
 }, /*#__PURE__*/React.createElement("img", {
   src: "images/hero_banner_bf.png",
   loading: "eager",
@@ -4793,9 +4815,9 @@ function App() {
 }), /*#__PURE__*/React.createElement("div", {
   className: "absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-900/80 to-transparent pointer-events-none"
 }), /*#__PURE__*/React.createElement("div", {
-  className: "relative z-10 w-full max-w-7xl mx-auto px-6 lg:px-12 h-full flex items-center"
+  className: "relative z-10 w-full max-w-7xl mx-auto pl-16 pr-16 sm:pl-20 sm:pr-20 lg:pl-24 lg:pr-20 py-12 pb-16 h-full flex items-center"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "w-[56%] md:w-[50%] lg:w-[46%] space-y-2 md:space-y-3 lg:space-y-4"
+  className: "w-[64%] md:w-[56%] lg:w-[52%] space-y-3 md:space-y-4"
 }, /*#__PURE__*/React.createElement("div", {
   className: "inline-flex items-center space-x-2 bg-orange-500/20 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-orange-500/40 shadow-2xs"
 }, /*#__PURE__*/React.createElement("span", {
@@ -4803,7 +4825,7 @@ function App() {
 }), /*#__PURE__*/React.createElement("span", {
   className: "text-[9px] md:text-[11px] font-black uppercase tracking-wider text-orange-400"
 }, "🔥 LÍNEA EXCLUSIVA DE FAJAS & RECUPERACIÓN")), /*#__PURE__*/React.createElement("h2", {
-  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-white uppercase leading-[0.92] tracking-tight"
+  className: "font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-[2.75rem] xl:text-5xl font-black text-white uppercase leading-[0.98] tracking-tight"
 }, "MOLDEA TU FIGURA", /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("span", {
   className: "text-[#FF5500]"
 }, "MÁXIMO RENDIMIENTO")), /*#__PURE__*/React.createElement("p", {
@@ -4880,7 +4902,7 @@ function App() {
 })))), /*#__PURE__*/React.createElement("section", {
   className: "bg-slate-900 border-b border-slate-800 text-white py-5 px-4 sm:px-6"
 }, /*#__PURE__*/React.createElement("div", {
-  className: "max-w-7xl mx-auto grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
+  className: "max-w-7xl mx-auto pr-14 sm:pr-20 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
 }, /*#__PURE__*/React.createElement("div", {
   className: "flex items-start space-x-3 p-2"
 }, /*#__PURE__*/React.createElement("div", {

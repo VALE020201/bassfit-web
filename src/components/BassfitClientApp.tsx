@@ -538,7 +538,7 @@ function renderLibroModal(isLibroOpen, setIsLibroOpen, libroForm, setLibroForm, 
     className: "text-xl sm:text-2xl font-black tracking-tight"
   }, "HOJA DE RECLAMACIÓN VIRTUAL"), /*#__PURE__*/React.createElement("p", {
     className: "text-xs text-slate-400 font-medium"
-  }, "BASSFIT PERÚ · Conforme al D.S. N° 011-2011-PCM y Ley N° 31435 INDECOPI")), /*#__PURE__*/React.createElement("button", {
+  }, "BassFit S.A.C. · RUC: 20615866459 · D.S. N° 011-2011-PCM y Ley N° 31435 INDECOPI")), /*#__PURE__*/React.createElement("button", {
     type: "button",
     onClick: () => { setIsLibroOpen(false); setLibroSubmitted(null); },
     className: "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white p-2 rounded-full text-xs font-bold transition cursor-pointer"
@@ -554,7 +554,7 @@ function renderLibroModal(isLibroOpen, setIsLibroOpen, libroForm, setLibroForm, 
     className: "bg-orange-50 border border-orange-200 rounded-2xl p-4 text-slate-800 space-y-1.5 text-xs max-w-md mx-auto text-left"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-mono font-black text-sm text-[#FF5500]"
-  }, "CÓDIGO: ", libroSubmitted.codigo), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Fecha y hora: "), libroSubmitted.fecha), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Consumidor: "), libroSubmitted.nombre, " (", libroSubmitted.tipoDoc, ": ", libroSubmitted.numDoc, ")"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Tipo: "), libroSubmitted.tipoReclamo === "reclamo" ? "RECLAMO (Disconformidad con producto/servicio)" : "QUEJA (Malestar con la atención)")), /*#__PURE__*/React.createElement("div", {
+  }, "CÓDIGO: ", libroSubmitted.codigo), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Proveedor: "), "BassFit S.A.C. (RUC: 20615866459)"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Fecha y hora: "), libroSubmitted.fecha), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Consumidor: "), libroSubmitted.nombre, " (", libroSubmitted.tipoDoc, ": ", libroSubmitted.numDoc, ")"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Tipo: "), libroSubmitted.tipoReclamo === "reclamo" ? "RECLAMO (Disconformidad con producto/servicio)" : "QUEJA (Malestar con la atención)")), /*#__PURE__*/React.createElement("div", {
     className: "bg-slate-900 text-white rounded-2xl p-4 text-xs max-w-lg mx-auto space-y-2 text-left"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-bold text-[#FF5500] uppercase tracking-wide flex items-center space-x-1.5"
@@ -825,7 +825,7 @@ new_footer_inner = """/*#__PURE__*/React.createElement("div", {
     className: "pt-2 border-t border-slate-800/80 w-full max-w-xl text-[10px] text-slate-500 flex flex-col items-center justify-center gap-1"
   }, /*#__PURE__*/React.createElement("div", {
     className: "text-slate-400 font-medium"
-  }, "BASSFIT PERÚ · Operación comercial en regularización registral · Lima, Perú · Venta electrónica de implementos y equipamiento deportivo"), /*#__PURE__*/React.createElement("div", {
+  }, "BASSFIT PERÚ · BassFit S.A.C. · RUC: 20615866459 · Lima, Perú · Venta electrónica de implementos y equipamiento deportivo"), /*#__PURE__*/React.createElement("div", {
     className: "flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-3"
   }, /*#__PURE__*/React.createElement("span", null, "© 2026 BASSFIT PERÚ. Todos los derechos reservados."), /*#__PURE__*/React.createElement("span", null, "Desarrollado por ", /*#__PURE__*/React.createElement("a", {
     id: "daf-developer-credit",
@@ -1003,7 +1003,7 @@ function renderLibroModal(isLibroOpen, setIsLibroOpen, libroForm, setLibroForm, 
     className: "bg-orange-50 border border-orange-200 rounded-2xl p-4 text-slate-800 space-y-1.5 text-xs max-w-md mx-auto text-left"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-mono font-black text-sm text-[#FF5500]"
-  }, "CÓDIGO: ", libroSubmitted.codigo), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Fecha y hora: "), libroSubmitted.fecha), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Consumidor: "), libroSubmitted.nombre, " (", libroSubmitted.tipoDoc, ": ", libroSubmitted.numDoc, ")"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Tipo: "), libroSubmitted.tipoReclamo === "reclamo" ? "RECLAMO (Disconformidad con producto/servicio)" : "QUEJA (Malestar con la atención)")), /*#__PURE__*/React.createElement("div", {
+  }, "CÓDIGO: ", libroSubmitted.codigo), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Proveedor: "), "BassFit S.A.C. (RUC: 20615866459)"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Fecha y hora: "), libroSubmitted.fecha), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Consumidor: "), libroSubmitted.nombre, " (", libroSubmitted.tipoDoc, ": ", libroSubmitted.numDoc, ")"), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("strong", null, "Tipo: "), libroSubmitted.tipoReclamo === "reclamo" ? "RECLAMO (Disconformidad con producto/servicio)" : "QUEJA (Malestar con la atención)")), /*#__PURE__*/React.createElement("div", {
     className: "bg-slate-900 text-white rounded-2xl p-4 text-xs max-w-lg mx-auto space-y-2 text-left"
   }, /*#__PURE__*/React.createElement("div", {
     className: "font-bold text-[#FF5500] uppercase tracking-wide flex items-center space-x-1.5"
@@ -2013,8 +2013,8 @@ export default function BassfitClientApp({ initialProducts = BASSFIT_PRODUCTS }:
                             </span>
                           </div>
                           <h1 className="font-athletic text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-[#0F172A] uppercase leading-[0.92] tracking-tight">
-                            TRANSFORMA TU VIDA<br />
-                            <span className="text-[#FF5500]">CON ENTRENAMIENTO REAL</span>
+                            EQUIPAMIENTO Y ENTRENAMIENTO<br />
+                            <span className="text-[#FF5500]">DE CALISTENIA EN PERÚ</span>
                           </h1>
                           <p className="text-[11px] sm:text-xs md:text-sm lg:text-base text-slate-600 font-medium leading-relaxed line-clamp-2 md:line-clamp-3 max-w-md">
                             «...fitness sin límites de edad..» — Planes de fuerza, calistenia y acondicionamiento con seguimiento diario por WhatsApp con el Head Coach.
@@ -2059,10 +2059,10 @@ export default function BassfitClientApp({ initialProducts = BASSFIT_PRODUCTS }:
                           <span className="w-2 h-2 rounded-full bg-[#FF5500] animate-pulse" />
                           <span className="text-[10px] font-black uppercase tracking-wider text-orange-400">★ COACHING PERSONALIZADO 1 A 1</span>
                         </div>
-                        <h1 className="font-athletic text-2xl font-black text-white uppercase leading-[0.92] tracking-tight">
-                          TRANSFORMA TU VIDA<br />
-                          <span className="text-[#FF5500]">ENTRENAMIENTO REAL</span>
-                        </h1>
+                        <h2 className="font-athletic text-2xl font-black text-white uppercase leading-[0.92] tracking-tight">
+                          EQUIPAMIENTO Y ENTRENAMIENTO<br />
+                          <span className="text-[#FF5500]">DE CALISTENIA EN PERÚ</span>
+                        </h2>
                         <p className="text-xs text-slate-300 font-normal leading-relaxed line-clamp-2">
                           Planes personalizados de fuerza, calistenia y longevidad activa con coach 1 a 1 por WhatsApp.
                         </p>
@@ -4795,7 +4795,7 @@ export default function BassfitClientApp({ initialProducts = BASSFIT_PRODUCTS }:
           {/* Barra Inferior: Datos Legales y Créditos */}
           <div className="flex flex-col md:flex-row items-center justify-between gap-2 text-[10px] text-slate-500 text-center md:text-left">
             <div className="text-slate-400 font-medium">
-              BASSFIT PERÚ · Operación comercial en regularización registral · Lima, Perú · Venta electrónica de implementos y equipamiento deportivo
+              BASSFIT PERÚ · BassFit S.A.C. · RUC: 20615866459 · Lima, Perú · Venta electrónica de implementos y equipamiento deportivo
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-3 shrink-0">
               <span>© 2026 BASSFIT PERÚ. Todos los derechos reservados.</span>
