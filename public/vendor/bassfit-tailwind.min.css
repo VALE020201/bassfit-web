@@ -11,5 +11,5 @@
 .animate-fade-in{animation:bfFadeIn .25s ease-out both}
 .font-athletic{font-family:'Montserrat',sans-serif}
 @media (min-width:640px){.sm\:h-15{height:3.75rem}.sm\:w-15{width:3.75rem}.sm\:h-8\.5{height:2.125rem}.sm\:w-8\.5{width:2.125rem}.sm\:h-84{height:21rem}}
-@media (min-width:640px) and (max-width:1023px){.hero-slide3-tablet-img{-o-object-position:79% center;object-position:79% center}}
-@media (min-width:1024px) and (max-width:1279px){.hero-slide3-tablet-img{-o-object-position:75% center;object-position:75% center}}
+@media (min-width:640px) and (max-width:1023px){.hero-slide3-tablet-img{-o-object-position:79% center;object-position:79% center}.hero-slide14-tablet-img{-o-object-position:88% center;object-position:88% center}.hero-slide2-tablet-img{-o-object-position:82% center;object-position:82% center}}
+@media (min-width:1024px) and (max-width:1279px){.hero-slide3-tablet-img{-o-object-position:75% center;object-position:75% center}.hero-slide14-tablet-img{-o-object-position:82% center;object-position:82% center}.hero-slide2-tablet-img{-o-object-position:76% center;object-position:76% center}}
