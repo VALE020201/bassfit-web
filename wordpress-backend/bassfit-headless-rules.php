@@ -1705,7 +1705,7 @@ class Bassfit_Headless_Engine {
                      . "----------------------------------------------------------------\n"
                      . "Fecha de respuesta: {$fecha_resp}\n\n"
                      . "Atentamente,\n"
-                     . "Equipo de Atención al Cliente — BASSFIT PERÚ (BassFit S.A.C. · RUC: 20615866459)\n";
+                     . "Equipo de Atención al Cliente — BASSFIT PERÚ (BassFit S.A.C. · RUC: 20615866459 · Jr. Apolo Nro. 308, Dpto. 201, Santiago de Surco, Lima)\n";
             @wp_mail( $email, $subject, $body );
         }
     }
@@ -2085,6 +2085,7 @@ class Bassfit_Headless_Engine {
         $message = "CONSTANCIA OFICIAL DE HOJA DE RECLAMACIÓN VIRTUAL - BASSFIT PERÚ\n"
                  . "================================================================\n"
                  . "Proveedor: BassFit S.A.C. | RUC: 20615866459\n"
+                 . "Domicilio Fiscal: Jr. Apolo Nro. 308, Dpto. 201, Santiago de Surco, Lima\n"
                  . "Código Oficial: {$codigo}\n"
                  . "Fecha y Hora: {$fecha}\n"
                  . "Consumidor: {$nombre} ({$tipo_doc}: {$num_doc})\n"

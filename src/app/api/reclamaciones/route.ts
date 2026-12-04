@@ -208,7 +208,7 @@ export async function POST(req: NextRequest) {
         BASSFIT PERÚ · LIBRO DE RECLAMACIONES VIRTUAL
       </h1>
       <p style="color: #cbd5e1; margin: 4px 0 0 0; font-size: 12px; font-weight: bold;">
-        BassFit S.A.C. · RUC: 20615866459
+        BassFit S.A.C. · RUC: 20615866459 · Jr. Apolo Nro. 308, Dpto. 201, Santiago de Surco, Lima
       </p>
       <p style="color: #94a3b8; margin: 6px 0 0 0; font-size: 12px;">
         Conforme al D.S. N° 011-2011-PCM y Ley N° 31435 INDECOPI
@@ -269,7 +269,7 @@ export async function POST(req: NextRequest) {
     </div>
 
     <div style="background-color: #0f172a; color: #94a3b8; padding: 14px 24px; text-align: center; font-size: 11px;">
-      BASSFIT PERÚ · BassFit S.A.C. · RUC: 20615866459 · Lima, Perú · Canal oficial: +51 967 581 481
+      BASSFIT PERÚ · BassFit S.A.C. · RUC: 20615866459 · Jr. Apolo Nro. 308, Dpto. 201, Santiago de Surco, Lima · Canal oficial: +51 967 581 481
     </div>
   </div>
 </body>
