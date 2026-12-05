@@ -121,6 +121,7 @@ class Bassfit_Headless_Engine {
             return $args;
         }
         $exclude = array_filter( array_map( 'absint', array(
+            wc_get_page_id( 'shop' ),
             wc_get_page_id( 'cart' ),
             wc_get_page_id( 'checkout' ),
             wc_get_page_id( 'myaccount' ),
