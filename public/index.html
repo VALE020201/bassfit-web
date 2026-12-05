@@ -2542,7 +2542,26 @@ function App() {
   const [activeTab, setActiveTab] = useState(() => { try { const p = new URLSearchParams(window.location.search).get("tab") || window.location.hash.replace("#", ""); if (["home", "shop", "asesorias", "vlogs", "contacto"].includes(p)) return p; } catch(e) {} return "home"; });
   const [selectedCategory, setSelectedCategory] = useState(() => { try { const p = new URLSearchParams(window.location.search).get("cat"); if (p) return p; } catch(e) {} return "todos"; });
   const [searchQuery, setSearchQuery] = useState(() => { try { const p = new URLSearchParams(window.location.search).get("q"); if (p) return p; } catch(e) {} return ""; });
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => {
+    try {
+      const raw = localStorage.getItem("bassfit_cart");
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(item => item && item.product && typeof item.product === "object" && Number(item.quantity) > 0);
+    } catch (e) {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      if (cart.length > 0) {
+        localStorage.setItem("bassfit_cart", JSON.stringify(cart));
+      } else {
+        localStorage.removeItem("bassfit_cart");
+      }
+    } catch (e) {}
+  }, [cart]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const checkoutInFlightRef = useRef(false);
